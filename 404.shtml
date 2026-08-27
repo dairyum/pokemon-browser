@@ -1,0 +1,84 @@
+<?php
+	<?php 
+session_start();
+	require("include/db.php");
+	if(isset($_SESSION["id"])) {
+		header("location: members.php");
+	} else {
+		$id = $_SESSION['id'];
+	}
+?>
+<html>
+<head>
+	<Title>Pokemon Legion RPG</Title>
+	<link rel="icon" href="favicon.ico" type="image/x-icon">
+	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon">
+
+	<link rel="stylesheet" type="text/css" href="layout/2.css">
+	<meta name="revisit-after" content="2 days" />
+	<meta name="robots" content="index,follow" />
+	<meta name="publisher" content="Pokemon Online MMORPG" />
+	<meta name="copyright" content="Pokemon RPG Online" />
+	<meta name="author" content="Pokemon Online RPG" />
+	<meta name="distribution" content="global" />
+	<meta name="description" content="Pokemon Legion - Online Pokemon RPG " />
+
+</head>
+<body>
+	<div class="wrapper">
+		<div class="banner"></div>
+		<div class="content-wrapper">
+			<div class="left-nav">
+				<ul>
+					
+					<li class="header"> Navigation </li>
+					<li><a href="index.php"> Home </a></li>
+					<li><a href="login.php"> Login </a></li>
+					<li><a href="register.php"> Register </a></li>
+					<li><a href="about.php"> About Us </a></li>
+				<ul>
+			</div>
+			<div class="content">
+				<ul>
+					<li class="header"> 404 - Bad Request!</li>
+					<li class="main">
+
+										
+											
+						<table><td><center>
+<img src="images/avatars/285.png"><br>
+We're terribly sorry, but the requested URL has turned up as a Bad Request.This means either the page you are looking for is <strong>Misspelled </strong>or <strong>does Not exist.</strong><br><br /><br /> Please retry in a few minutes, or come back at a later time.<br /> <br>We have also logged your <strong>IP address</strong> for a safety precaution,It is usually removed from our logs within <strong>72 hours</strong> unless you continue to search these sorts of pages.<br><strong>Your IP address is: <!--#echo var="REMOTE_ADDR" --></strong><br /><br />  <a href="http://pkmnsaturn.x10.mx/">>Pokemon Saturn<</a> </center> <!-- --> <tr> </body> </tr> 
+
+</table> 
+								</td>
+							</tr>
+						</table>
+						<?php
+							}
+						?>
+</table>
+<br>
+
+					
+
+				
+<br>
+
+    
+    
+
+						
+				<ul>
+			</div>
+			<div class="right-nav">
+		
+				<ul>
+					
+					<li class="header"> Navigation </li>
+					<li><a href="index.php"> Home </a></li>
+					<li><a href="login.php"> Login </a></li>
+					<li><a href="register.php"> Register </a></li>
+					<li><a href="about.php"> About Us </a></li>
+				<ul>
+			</div>
+</body>

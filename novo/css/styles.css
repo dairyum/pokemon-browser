@@ -1,0 +1,82 @@
+/* styles.css */
+
+/* Reset some default styles */
+body, h1, h2, h3, h4, h5, h6, p, ul, ol, li {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Body styling */
+body {
+    font-family: Arial, sans-serif;
+    background-color: #121212;
+    color: #e0e0e0;
+}
+
+/* Navbar styling */
+.navbar {
+    margin-bottom: 20px;
+}
+
+.navbar-brand img {
+    margin-right: 10px;
+}
+
+.navbar-nav .nav-item .nav-link {
+    color: #e0e0e0;
+}
+
+.navbar-nav .nav-item .nav-link:hover {
+    color: #ffcb05;
+}
+
+/* Header styling */
+.jumbotron {
+    background-size: cover;
+    background-position: center;
+    color: white;
+    padding: 100px 25px;
+    margin-bottom: 40px;
+}
+
+.jumbotron .btn-primary {
+    background-color: #ffcb05; /* Pikachu Yellow */
+    border-color: #ffcb05;
+}
+
+.jumbotron .btn-primary:hover {
+    background-color: #ff9f00; /* Darker Yellow */
+    border-color: #ff9f00;
+}
+
+/* Card styling */
+.card {
+    margin-bottom: 20px;
+}
+
+.card img {
+    max-height: 200px;
+    object-fit: cover;
+}
+
+.card-title {
+    font-size: 1.25rem;
+    margin-bottom: 10px;
+}
+
+.card-text {
+    font-size: 1rem;
+    color: #e0e0e0;
+}
+
+/* Footer styling */
+footer {
+    background-color: #343a40;
+    color: white;
+    padding: 20px 0;
+}
+
+footer p {
+    margin: 0;
+}
