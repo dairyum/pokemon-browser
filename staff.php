@@ -21,25 +21,25 @@
 								echo '<img src="images/avatars/'.$post['avatar'].'.png">';
 								echo "</td>";
 								echo '<td><a href="profile.php?id='.$post['id'].'">';
-								if($post['rank'] == 4) {
-									$colour = "red";
-								} elseif($post['rank'] == 3) {
-									$colour = "blue";
-								} elseif($post['rank'] == 2) {
-									$colour = "pink";
-								}
+								$colour = match ((int)$post['rank']) {
+									4 => "#f87171",
+									3 => "#60a5fa",
+									2 => "#f472b6",
+									5 => "#fbbf24",
+									default => "#e2e8f0",
+								};
 								echo '<b style="color:'.$colour.'">';
-								echo $post['username'];
+								echo e($post['username']);
 								echo "</b>";
 								echo "</a>";
-								echo "<p>( ".$post['rankpost']." )</p></td>";
+								echo "<p style='color: var(--text-muted); font-size: 12px; margin: 4px 0 0;'>( ".e($post['rankpost'])." )</p></td>";
 								echo "<td>";
 								$af = time();
-								$secondsago = $af-$post["last_active"];
-								if($secondsago <= 600) {
-									echo "<font style='color:green;'>Online</font>";
+								$secondsago = $af - (int)$post["last_active"];
+								if ($secondsago <= 600) {
+									echo "<span style='color: #34d399; font-weight: 700;'><i class='fa-solid fa-circle' style='font-size: 8px; margin-right: 4px;'></i>Online</span>";
 								} else {
-									echo "<font style='color:red;'>Offline</font>";
+									echo "<span style='color: #94a3b8;'><i class='fa-regular fa-circle' style='font-size: 8px; margin-right: 4px;'></i>Offline</span>";
 								}
 								echo "</td>";
 								echo "</tr>";

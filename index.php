@@ -235,7 +235,7 @@ $poke_count = (int)($total_pokes['c'] ?? 0);
 										3 => "blue",
 										2 => "pink",
 										5 => "gold",
-										default => "black",
+										default => "trainer",
 									};
 									$af = time();
 									$last_act = isset($user['last_active']) ? (int)$user['last_active'] : 0;

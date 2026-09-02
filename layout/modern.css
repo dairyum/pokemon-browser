@@ -1230,6 +1230,8 @@ img.game-logo-img {
 .author-name-link.blue { color: #60a5fa !important; }
 .author-name-link.gold { color: #fbbf24 !important; }
 .author-name-link.pink { color: #f472b6 !important; }
+.author-name-link.trainer,
+.author-name-link.black { color: #e2e8f0 !important; }
 
 .author-rank-badge {
   font-size: 9px;
@@ -1241,6 +1243,13 @@ img.game-logo-img {
   background: rgba(255, 255, 255, 0.1);
   color: #cbd5e1;
 }
+
+.author-rank-badge.rank-red { background: rgba(248, 113, 113, 0.2) !important; color: #f87171 !important; }
+.author-rank-badge.rank-blue { background: rgba(96, 165, 250, 0.2) !important; color: #60a5fa !important; }
+.author-rank-badge.rank-gold { background: rgba(251, 191, 36, 0.2) !important; color: #fbbf24 !important; }
+.author-rank-badge.rank-pink { background: rgba(244, 114, 182, 0.2) !important; color: #f472b6 !important; }
+.author-rank-badge.rank-trainer,
+.author-rank-badge.rank-black { background: rgba(255, 255, 255, 0.12) !important; color: #e2e8f0 !important; }
 
 .author-userbar img {
   border-radius: 3px;
@@ -1403,6 +1412,34 @@ tr:last-child td {
 
 tr:hover td {
   background: rgba(59, 130, 246, 0.05) !important;
+}
+
+td a,
+td a:visited {
+  color: #60a5fa !important;
+  text-decoration: none !important;
+}
+
+td a:hover {
+  color: #93c5fd !important;
+  text-decoration: underline !important;
+}
+
+/* Global High-Contrast Safeguards for Dark Theme */
+b[style*="color:black"],
+b[style*="color: black"],
+b[style*="color:#000"],
+b[style*="color: #000"],
+b[style*="color:#000000"],
+b[style*="color: #000000"],
+span[style*="color:black"],
+span[style*="color: black"],
+span[style*="color:#000"],
+span[style*="color: #000"],
+font[color="black"],
+font[color="#000"],
+font[color="#000000"] {
+  color: #e2e8f0 !important;
 }
 
 /* Button & Form Inputs */
@@ -1715,3 +1752,706 @@ textarea:focus {
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
 }
 
+/* ==========================================================================
+   BATTLE ARENA & COMBAT ENGINE SYSTEM
+   ========================================================================== */
+
+.battle-arena-card {
+  background: radial-gradient(circle at 50% 30%, rgba(20, 29, 48, 0.95) 0%, rgba(9, 13, 22, 0.98) 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  position: relative;
+  overflow: hidden;
+  margin: 15px auto;
+  max-width: 900px;
+}
+
+.battle-stage {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  min-height: 280px;
+  padding: 20px 30px;
+  position: relative;
+  background: url('../images/battlecenter.png') center bottom / cover no-repeat;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.battle-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.4) 0%, rgba(9, 13, 22, 0.75) 100%);
+  pointer-events: none;
+}
+
+.combatant-zone {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 220px;
+}
+
+.combatant-zone.player {
+  align-items: flex-start;
+}
+
+.combatant-zone.enemy {
+  align-items: flex-end;
+}
+
+.combat-info-card {
+  background: rgba(14, 20, 34, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  width: 100%;
+  box-sizing: border-box;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  margin-bottom: 12px;
+}
+
+.combat-info-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.hp-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.hp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
+}
+
+.hp-fill.high {
+  background: linear-gradient(90deg, #10b981, #34d399);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+}
+
+.hp-fill.medium {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+}
+
+.hp-fill.low {
+  background: linear-gradient(90deg, #ef4444, #f87171);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+}
+
+.pokemon-sprite-box {
+  position: relative;
+  width: 140px;
+  height: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+
+.pokemon-sprite {
+  max-width: 120px;
+  max-height: 120px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6));
+  transition: transform 0.2s ease;
+}
+
+.podium-base {
+  width: 160px;
+  height: 28px;
+  background: radial-gradient(ellipse at center, rgba(59, 130, 246, 0.4) 0%, rgba(59, 130, 246, 0) 70%);
+  border-radius: 50%;
+  margin-top: -15px;
+  z-index: 1;
+}
+
+.podium-base.enemy-base {
+  background: radial-gradient(ellipse at center, rgba(239, 68, 68, 0.4) 0%, rgba(239, 68, 68, 0) 70%);
+}
+
+.floating-dmg {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 800;
+  color: #ef4444;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  z-index: 10;
+  animation: floatDmg 1s forwards ease-out;
+}
+
+.floating-dmg.critical {
+  color: #fbbf24;
+  font-size: 20px;
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.8), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+@keyframes floatDmg {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.15);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -25px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -35px) scale(0.9);
+  }
+}
+
+.battle-log-feed {
+  background: rgba(14, 20, 34, 0.7);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  min-height: 48px;
+  margin-bottom: 20px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.moves-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .moves-grid {
+    grid-template-columns: 1fr;
+  }
+  .battle-stage {
+    padding: 10px;
+  }
+  .combatant-zone {
+    width: 140px;
+  }
+  .pokemon-sprite-box {
+    width: 100px;
+    height: 100px;
+  }
+  .pokemon-sprite {
+    max-width: 90px;
+    max-height: 90px;
+  }
+}
+
+.move-btn {
+  display: block;
+  background: rgba(20, 29, 48, 0.7);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.move-btn:hover {
+  background: rgba(30, 43, 70, 0.85);
+  border-color: rgba(59, 130, 246, 0.4);
+  transform: translateY(-2px);
+}
+
+.move-btn.selected {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.25) 0%, rgba(59, 130, 246, 0.15) 100%);
+  border-color: #3b82f6;
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.3);
+}
+
+.move-btn strong {
+  color: #fff;
+  font-size: 14px;
+}
+
+/* Combat Keyframe Animations */
+.anim-player-attack {
+  animation: playerAttack 0.3s ease-in-out;
+}
+
+@keyframes playerAttack {
+  0% { transform: translateX(0); }
+  50% { transform: translate(35px, -15px) scale(1.08); }
+  100% { transform: translateX(0); }
+}
+
+.anim-enemy-attack {
+  animation: enemyAttack 0.3s ease-in-out;
+}
+
+@keyframes enemyAttack {
+  0% { transform: translateX(0); }
+  50% { transform: translate(-35px, 15px) scale(1.08); }
+  100% { transform: translateX(0); }
+}
+
+.anim-hit {
+  animation: hitFlash 0.35s ease;
+}
+
+@keyframes hitFlash {
+  0%, 100% { filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6)); }
+  25%, 75% { filter: drop-shadow(0 0 12px #ef4444) brightness(1.6) contrast(1.2); transform: scale(0.95); }
+  50% { transform: translate(-8px, 4px) scale(0.95); }
+}
+
+.anim-shake {
+  animation: stageShake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+}
+
+@keyframes stageShake {
+  10%, 90% { transform: translate3d(-2px, 0, 0); }
+  20%, 80% { transform: translate3d(3px, 0, 0); }
+  30%, 50%, 70% { transform: translate3d(-5px, 0, 0); }
+  40%, 60% { transform: translate3d(5px, 0, 0); }
+}
+
+.anim-faint {
+  animation: faintDown 0.7s forwards ease-in;
+}
+
+@keyframes faintDown {
+  0% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(40px) scale(0.8); }
+}
+
+/* ==========================================================================
+   AUTHENTIC POKÉMON GBA/DS UNIFIED BATTLE CONSOLE (IN-SCREEN COMMANDS)
+   ========================================================================== */
+
+.pokemon-battle-console {
+  background: #090d16;
+  border: 3px solid #1e293b;
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  position: relative;
+  max-width: 840px;
+  margin: 15px auto;
+  user-select: none;
+}
+
+.battle-screen-viewport {
+  position: relative;
+  height: 340px;
+  background: 
+    radial-gradient(ellipse 70% 30% at 75% 42%, rgba(34, 197, 94, 0.25) 0%, transparent 70%),
+    radial-gradient(ellipse 80% 35% at 25% 82%, rgba(34, 197, 94, 0.35) 0%, transparent 70%),
+    linear-gradient(180deg, #1e3a5f 0%, #1e293b 45%, #143522 75%, #0f2317 100%);
+  overflow: hidden;
+  border-bottom: 2px solid #334155;
+}
+
+/* Subtle battlefield scanline / arena texture */
+.battle-screen-viewport::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 120%, rgba(255, 255, 255, 0.03) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* Combat HUD Plates (Top-Left Enemy, Bottom-Right Player) */
+.hud-plate {
+  position: absolute;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  padding: 8px 14px;
+  width: 220px;
+  box-sizing: border-box;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 10;
+  transition: all 0.3s ease;
+}
+
+.hud-plate.enemy-hud {
+  top: 20px;
+  left: 24px;
+  border-left: 4px solid #f87171;
+}
+
+.hud-plate.player-hud {
+  bottom: 24px;
+  right: 24px;
+  border-right: 4px solid #34d399;
+}
+
+.hud-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.hud-name {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-level {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.enemy-hud .hud-level {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.15);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+}
+
+.player-hud .hud-level {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.hud-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.hp-badge {
+  font-size: 9px;
+  font-weight: 900;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.15);
+  padding: 1px 4px;
+  border-radius: 3px;
+  letter-spacing: 0.5px;
+}
+
+.hud-hp-num {
+  font-size: 11px;
+  text-align: right;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+/* Battle Podiums & Sprites */
+.battle-podium {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.battle-podium.enemy-podium {
+  top: 35px;
+  right: 60px;
+  width: 170px;
+  height: 160px;
+}
+
+.battle-podium.player-podium {
+  bottom: 20px;
+  left: 60px;
+  width: 190px;
+  height: 170px;
+}
+
+.sprite-wrapper {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pokemon-sprite {
+  max-width: 125px;
+  max-height: 125px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.65));
+  animation: sprite-bob 3s ease-in-out infinite alternate;
+}
+
+.sprite-enemy {
+  max-width: 110px;
+  max-height: 110px;
+}
+
+.sprite-player {
+  max-width: 130px;
+  max-height: 130px;
+}
+
+@keyframes sprite-bob {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-5px); }
+}
+
+.podium-shadow {
+  width: 140px;
+  height: 24px;
+  background: radial-gradient(ellipse at center, rgba(16, 185, 129, 0.45) 0%, rgba(16, 185, 129, 0) 70%);
+  border-radius: 50%;
+  margin-top: -12px;
+  z-index: 1;
+}
+
+.podium-shadow.enemy-shadow {
+  width: 130px;
+  background: radial-gradient(ellipse at center, rgba(59, 130, 246, 0.4) 0%, rgba(59, 130, 246, 0) 70%);
+}
+
+/* Lower Integrated Command Dock */
+.battle-command-dock {
+  background: #0f172a;
+  display: grid;
+  grid-template-columns: 42% 58%;
+  min-height: 125px;
+  padding: 12px;
+  gap: 12px;
+  align-items: stretch;
+  position: relative;
+  box-sizing: border-box;
+}
+
+/* Left: Dialogue / Story Box */
+.dialog-box {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 14px 16px;
+  color: #e2e8f0;
+  font-size: 13px;
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.dialog-box strong {
+  color: #60a5fa;
+}
+
+/* Right: 4-Moves 2x2 Inline Grid */
+.action-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.moves-command-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  height: 100%;
+}
+
+.move-command-btn {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+
+.move-command-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(51, 65, 85, 0.95) 0%, rgba(30, 41, 59, 0.98) 100%);
+  border-color: rgba(96, 165, 250, 0.6);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.25);
+}
+
+.move-command-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.move-command-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
+
+.m-name {
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+
+.m-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+}
+
+.m-type-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  font-size: 9px;
+}
+
+.m-power {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+/* End Game Banner Dock inside command area */
+.battle-end-dock {
+  grid-column: 1 / -1;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 14px;
+  text-align: center;
+}
+
+/* Responsive GBA Layout */
+@media (max-width: 720px) {
+  .battle-screen-viewport {
+    height: 300px;
+  }
+  .hud-plate {
+    width: 170px;
+    padding: 6px 10px;
+  }
+  .hud-plate.enemy-hud {
+    top: 10px;
+    left: 10px;
+  }
+  .hud-plate.player-hud {
+    bottom: 12px;
+    right: 10px;
+  }
+  .battle-podium.enemy-podium {
+    top: 25px;
+    right: 20px;
+  }
+  .battle-podium.player-podium {
+    bottom: 15px;
+    left: 20px;
+  }
+  .pokemon-sprite {
+    max-width: 90px;
+    max-height: 90px;
+  }
+  .battle-command-dock {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .dialog-box {
+    min-height: 48px;
+  }
+}
+
+/* Pokémon Type Colors for Command Buttons */
+.type-pill-normal   { background: #6b7280; color: #fff; }
+.type-pill-fire     { background: #ea580c; color: #fff; }
+.type-pill-water    { background: #0284c7; color: #fff; }
+.type-pill-grass    { background: #16a34a; color: #fff; }
+.type-pill-electric { background: #ca8a04; color: #fff; }
+.type-pill-ice      { background: #0891b2; color: #fff; }
+.type-pill-fighting { background: #b91c1c; color: #fff; }
+.type-pill-poison   { background: #9333ea; color: #fff; }
+.type-pill-ground   { background: #d97706; color: #fff; }
+.type-pill-flying   { background: #4f46e5; color: #fff; }
+.type-pill-psychic  { background: #db2777; color: #fff; }
+.type-pill-bug      { background: #65a30d; color: #fff; }
+.type-pill-rock     { background: #78716c; color: #fff; }
+.type-pill-ghost    { background: #7c3aed; color: #fff; }
+.type-pill-dragon   { background: #4338ca; color: #fff; }
+.type-pill-dark     { background: #334155; color: #fff; }
+.type-pill-steel    { background: #64748b; color: #fff; }
+.type-pill-fairy    { background: #e11d48; color: #fff; }
+
+/* ==========================================================================
+   SPA Seamless Page Navigation (Top Progress Bar & Smooth Fade Transition)
+   ========================================================================== */
+#spa-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #818cf8, #fbbf24, #10b981);
+  background-size: 200% 100%;
+  animation: spaGradientMove 1.5s linear infinite;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.8), 0 0 5px rgba(251, 191, 36, 0.6);
+  z-index: 999999;
+  pointer-events: none;
+  opacity: 0;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+@keyframes spaGradientMove {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.spa-transition-fade {
+  animation: spaFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes spaFadeIn {
+  from {
+    opacity: 0.75;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

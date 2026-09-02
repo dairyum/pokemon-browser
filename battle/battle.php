@@ -1,90 +1,72 @@
 <?php
-if (!isset($_GET['id'])) {
-    echo "<div class='error'>No se ha especificado un rival para la batalla.</div>";
-    return;
+require_once __DIR__ . '/../include/db.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
 }
 
-$target_id = (int)$_GET['id'];
-$type = $_GET['type'] ?? 'trainer';
-$r = 1;
-
-if (isset($_GET['region'])) {
-    $region = $_GET['region'];
-    if ($region === 'kanto') { $r = 1; }
-    elseif ($region === 'johto') { $r = 2; }
-    elseif ($region === 'hoenn') { $r = 3; }
-    elseif ($region === 'sinnoh') { $r = 4; }
-    elseif ($region === 'unova') { $r = 5; }
-}
-
-if ($type === 'trainer') {
-    if ($target_id === $id) {
-        header("Location: members.php");
+// Check player readiness
+if (empty($player_ready)) {
+    if (isset($_POST['ajax_fight'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 'error', 'message' => $player_error]);
         exit();
     }
-    $check = mysqli_num_rows(mysqli_query($conn, "SELECT * FROM pokemon WHERE owner_id = $target_id AND slot = 1"));
-} elseif ($type === 'team') {
-    $check = mysqli_num_rows(mysqli_query($conn, "SELECT * FROM teamrocket WHERE member_id = $target_id AND slot = 1"));
-} elseif ($type === 'gym') {
-    $check = mysqli_num_rows(mysqli_query($conn, "SELECT * FROM gym WHERE owner_id = '$target_id' AND region_id = '$r'"));
-} else {
-    $check = 0;
-}
-
-if ($check != 1) {
-    echo "<div class='error'>That opponent does not exist or has no Pokémon ready for battle.</div>";
+    echo "<div class='card' style='background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 24px; text-align: center; margin: 20px auto; max-width: 550px;'>
+            <i class='fa-solid fa-triangle-exclamation' style='font-size: 32px; color: #ef4444; margin-bottom: 12px;'></i>
+            <h3 style='color: #ef4444; margin: 0 0 8px;'>Team Not Ready</h3>
+            <p style='color: var(--text-muted); font-size: 14px; margin-bottom: 16px;'>" . ($player_error ?? 'No active Pokémon found.') . "</p>
+            <a href='pokemoncenter.php' class='button' style='display: inline-block; padding: 10px 22px;'><i class='fa-solid fa-heart'></i> Manage Team in Pokémon Center</a>
+          </div>";
     return;
 }
 
-if ($type === 'trainer') {
-    $opp_user = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM users WHERE id = '$target_id'"));
-    $oppuser = $opp_user['username'] ?? 'Rival';
-} elseif ($type === 'gym') {
-    $opp_user = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM gym WHERE owner_id = '$target_id' AND region_id = '$r'"));
-    $oppuser = $opp_user['name'] ?? 'Gym Leader';
-} else {
-    $oppuser = 'Team Rocket';
+// Check opponent readiness
+if (empty($opponent_ready)) {
+    if (isset($_POST['ajax_fight'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 'error', 'message' => $opponent_error]);
+        exit();
+    }
+    $back_link = ($btype === 'gym') ? "gym.php?region=" . urlencode($region_name) : "members.php";
+    echo "<div class='card' style='background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 24px; text-align: center; margin: 20px auto; max-width: 550px;'>
+            <i class='fa-solid fa-skull' style='font-size: 32px; color: #ef4444; margin-bottom: 12px;'></i>
+            <h3 style='color: #ef4444; margin: 0 0 8px;'>Opponent Unavailable</h3>
+            <p style='color: var(--text-muted); font-size: 14px; margin-bottom: 16px;'>" . ($opponent_error ?? 'Invalid target.') . "</p>
+            <a href='{$back_link}' class='button' style='display: inline-block; padding: 10px 22px;'><i class='fa-solid fa-arrow-left'></i> Go Back</a>
+          </div>";
+    return;
 }
 
-$ptn = (($_SESSION['t1n'] ?? '') === "Normal") ? '' : ($_SESSION['t1n'] ?? '');
-$otn = (($_SESSION['t2n'] ?? '') === "Normal") ? '' : ($_SESSION['t2n'] ?? '');
-
-$player_pokename = $_SESSION['pokemon1'] ?? 'Your Pokémon';
-$enemy_pokename = $_SESSION['pokemon2'] ?? 'Opposing Pokémon';
+$player_pokename = $_SESSION['pokemon1'] ?? ($b1['nickname'] ?? 'Your Pokémon');
+$enemy_pokename = $_SESSION['pokemon2'] ?? ($e1['nickname'] ?? 'Opposing Pokémon');
 $player_type = $_SESSION['t1n'] ?? 'Normal';
 $enemy_type = $_SESSION['t2n'] ?? 'Normal';
 
-// Moves definition
-$move1 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$b1['move_slot_1']}")) ?: ['id' => 1, 'name' => 'Tackle', 'power' => 40];
-$move2 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$b1['move_slot_2']}")) ?: ['id' => 1, 'name' => 'Quick Attack', 'power' => 40];
-$move3 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$b1['move_slot_3']}")) ?: ['id' => 1, 'name' => 'Scratch', 'power' => 40];
-$move4 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$b1['move_slot_4']}")) ?: ['id' => 1, 'name' => 'Slam', 'power' => 45];
+// Safe Moves definition
+$move1 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($b1['move_slot_1'] ?? 1)]) ?: ['id' => 1, 'name' => 'Tackle', 'type' => 'Normal', 'power' => 35];
+$move2 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($b1['move_slot_2'] ?? 2)]) ?: ['id' => 2, 'name' => 'Quick Attack', 'type' => 'Normal', 'power' => 40];
+$move3 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($b1['move_slot_3'] ?? 3)]) ?: ['id' => 3, 'name' => 'Scratch', 'type' => 'Normal', 'power' => 40];
+$move4 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($b1['move_slot_4'] ?? 4)]) ?: ['id' => 4, 'name' => 'Slam', 'type' => 'Normal', 'power' => 45];
 
-$emove1 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$e1['move_slot_1']}")) ?: ['id' => 1, 'name' => 'Tackle', 'power' => 40];
-$emove2 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$e1['move_slot_2']}")) ?: ['id' => 1, 'name' => 'Quick Attack', 'power' => 40];
-$emove3 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$e1['move_slot_3']}")) ?: ['id' => 1, 'name' => 'Scratch', 'power' => 40];
-$emove4 = mysqli_fetch_array(mysqli_query($conn, "SELECT * FROM moves WHERE id = {$e1['move_slot_4']}")) ?: ['id' => 1, 'name' => 'Slam', 'power' => 45];
+$emove1 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($e1['move_slot_1'] ?? 1)]) ?: ['id' => 1, 'name' => 'Tackle', 'type' => 'Normal', 'power' => 35];
+$emove2 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($e1['move_slot_2'] ?? 2)]) ?: ['id' => 2, 'name' => 'Quick Attack', 'type' => 'Normal', 'power' => 40];
+$emove3 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($e1['move_slot_3'] ?? 3)]) ?: ['id' => 3, 'name' => 'Scratch', 'type' => 'Normal', 'power' => 40];
+$emove4 = db_fetch_one($conn, "SELECT * FROM moves WHERE id = ?", [(int)($e1['move_slot_4'] ?? 4)]) ?: ['id' => 4, 'name' => 'Slam', 'type' => 'Normal', 'power' => 45];
 
-$movename1 = $move1['name'];
-$movename2 = $move2['name'];
-$movename3 = $move3['name'];
-$movename4 = $move4['name'];
-$emovename1 = $emove1['name'];
-$emovename2 = $emove2['name'];
-$emovename3 = $emove3['name'];
-$emovename4 = $emove4['name'];
-
+// -------------------------------------------------------------
 // AJAX Turn Handler
+// -------------------------------------------------------------
 if (isset($_POST['ajax_fight'])) {
     header('Content-Type: application/json; charset=utf-8');
-    
-    $_SESSION['battle_data'] = $target_id;
+
+    // Anti-bot click log
     $x = (int)($_POST['MouseX'] ?? 0);
     $y = (int)($_POST['MouseY'] ?? 0);
-    $date = date('D, d M Y H:i:s');
-    db_query($conn, "INSERT INTO `battle_logs` (`user_id`, `x`, `y`, `time`) values (?, ?, ?, ?)", [$id, $x, $y, $date]);
-    
-    include 'moves.php';
+    $date_log = date('D, d M Y H:i:s');
+    db_query($conn, "INSERT INTO `battle_logs` (`user_id`, `x`, `y`, `time`) VALUES (?, ?, ?, ?)", [$id, $x, $y, $date_log]);
+
+    require_once __DIR__ . '/moves.php';
 
     $first = ($b1['speed'] >= $e1['speed']) ? 'player' : 'enemy';
     $player_fainted = false;
@@ -121,11 +103,15 @@ if (isset($_POST['ajax_fight'])) {
 
     if ($enemy_fainted) {
         $battle_status = 'won';
-        $A = (($e1['level'] * 2) + 10);
-        $C = ($e1['level'] + $b1['level'] + 10);
-        $B = floor(($p2['exp'] ?? 50) * $e1['level'] / 5);
-        $gained = floor((floor(sqrt($A) * ($A * $A)) * $B / (floor(sqrt($C)) * ($C * $C))) + 1);
-        $moneygain = floor((($e1['level'] + $e1['level']) * 10) * 1);
+        $exp_base = (int)($p2['exp'] ?? 50);
+        $lvl_enemy = (int)$e1['level'];
+        $lvl_player = (int)$b1['level'];
+
+        $A = (($lvl_enemy * 2) + 10);
+        $C = ($lvl_enemy + $lvl_player + 10);
+        $B = floor($exp_base * $lvl_enemy / 5);
+        $gained = max(15, floor((floor(sqrt($A) * ($A * $A)) * $B / max(1, floor(sqrt($C)) * ($C * $C))) + 1));
+        $moneygain = max(25, floor($lvl_enemy * 30));
         $texp = floor($gained * 1.25);
 
         $_SESSION['experience'] = ($_SESSION['experience'] ?? 0) + $texp;
@@ -134,57 +120,69 @@ if (isset($_POST['ajax_fight'])) {
         db_query($conn, "UPDATE users SET battle = battle + 1, money = money + ?, experience = experience + ? WHERE id = ?", [$moneygain, $texp, $id]);
         db_query($conn, "UPDATE pokemon SET experience = experience + ? WHERE owner_id = ? AND slot = 1", [$gained, $id]);
 
-        $rewards_html = "<div class='card success-card' style='margin-top: 15px; text-align: center;'>";
-        $rewards_html .= "<h3 style='color: #10b981; margin: 0 0 8px;'><i class='fa-solid fa-trophy'></i> VICTORY!</h3>";
-        $rewards_html .= "<p>You defeated " . e($enemy_pokename) . "!</p>";
-        $rewards_html .= "<p><i class='fa-solid fa-money-bill-1'></i> <strong>Money won:</strong> $" . number_format($moneygain) . "<br>";
-        $rewards_html .= "⭐ <strong>Pokémon EXP:</strong> +" . number_format($gained) . "<br>";
-        $rewards_html .= "<i class='fa-solid fa-award'></i> <strong>Trainer EXP:</strong> +" . number_format($texp) . "</p>";
+        $rewards_html = "<div class='card success-card' style='margin-top: 15px; text-align: center; border: 1px solid #10b981;'>";
+        $rewards_html .= "<h3 style='color: #10b981; margin: 0 0 10px; font-size: 18px;'><i class='fa-solid fa-trophy'></i> VICTORY!</h3>";
+        $rewards_html .= "<p style='color: var(--text-main); margin-bottom: 12px;'>You defeated " . e($enemy_pokename) . "!</p>";
+        $rewards_html .= "<div style='display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px;'>";
+        $rewards_html .= "<span style='color: #34d399;'><i class='fa-solid fa-money-bill-wave'></i> +$" . number_format($moneygain) . "</span>";
+        $rewards_html .= "<span style='color: #60a5fa;'><i class='fa-solid fa-star'></i> +" . number_format($gained) . " Pokémon EXP</span>";
+        $rewards_html .= "<span style='color: #f59e0b;'><i class='fa-solid fa-award'></i> +" . number_format($texp) . " Trainer EXP</span>";
+        $rewards_html .= "</div>";
 
-        if ($type === 'team') {
+        if ($btype === 'team') {
             db_query($conn, "UPDATE users SET hideout = 1 WHERE id = ?", [$id]);
-            $rewards_html .= "<p style='color: #f59e0b;'><i class='fa-solid fa-lock-open'></i> You permanently unlocked the Team Rocket Hideout!</p>";
+            $rewards_html .= "<p style='color: #f59e0b; margin-top: 8px;'><i class='fa-solid fa-lock-open'></i> You permanently unlocked the Team Rocket Hideout!</p>";
         }
 
-        if ($type === 'gym') {
-            $gym = db_fetch_one($conn, "SELECT badge, region_id FROM gym WHERE owner_id = ?", [$target_id]);
-            if ($gym) {
-                $has_badge = db_fetch_one($conn, "SELECT id FROM badges WHERE id = ? AND badge = ? AND region = ?", [$id, $gym['badge'], $gym['region_id']]);
+        if ($btype === 'gym') {
+            $badge_name = $e1['badge'] ?? '';
+            $region_id = (int)$r;
+            if ($badge_name !== '') {
+                $has_badge = db_fetch_one($conn, "SELECT id FROM badges WHERE id = ? AND badge = ? AND region = ?", [$id, $badge_name, $region_id]);
                 if (!$has_badge) {
-                    db_query($conn, "INSERT INTO badges (id, badge, region) VALUES (?, ?, ?)", [$id, $gym['badge'], $gym['region_id']]);
-                    $rewards_html .= "<p style='color: #fbbf24; font-weight: bold;'><i class='fa-solid fa-medal'></i> You earned an official Gym Badge!</p>";
-                    $rewards_html .= "<img src='images/badges/" . e($gym['badge']) . ".png' style='height: 40px; filter: drop-shadow(0 2px 6px gold);'><br>";
+                    db_query($conn, "INSERT INTO badges (id, badge, region) VALUES (?, ?, ?)", [$id, $badge_name, $region_id]);
+                    $rewards_html .= "<div style='margin-top: 12px; padding: 10px; background: rgba(245, 158, 11, 0.15); border-radius: var(--radius-sm);'>";
+                    $rewards_html .= "<p style='color: #fbbf24; font-weight: bold; margin: 0 0 6px;'><i class='fa-solid fa-medal'></i> Official Gym Badge Earned: " . e($badge_name) . " Badge!</p>";
+                    $rewards_html .= "<img src='images/badges/" . e($badge_name) . ".png' style='height: 48px; filter: drop-shadow(0 2px 8px gold);' onerror=\"this.style.display='none'\">";
+                    $rewards_html .= "</div>";
                 }
             }
         }
         $rewards_html .= "</div>";
-        unset($_SESSION['battle_data']);
+
+        // Reset session battle key on completion to ensure fresh start on replay
+        unset($_SESSION['battle_key']);
     } elseif ($player_fainted) {
         $battle_status = 'lost';
         $rewards_html = "<div class='error' style='margin-top: 15px; text-align: center;'>";
-        $rewards_html .= "<h3 style='color: #ef4444; margin: 0 0 8px;'><i class='fa-solid fa-skull'></i> DEFEAT</h3>";
-        $rewards_html .= "<p>Your Pokémon has fainted and cannot continue.</p>";
+        $rewards_html .= "<h3 style='color: #ef4444; margin: 0 0 8px; font-size: 18px;'><i class='fa-solid fa-skull'></i> DEFEAT</h3>";
+        $rewards_html .= "<p>Your Pokémon has fainted and cannot continue fighting.</p>";
         $rewards_html .= "</div>";
-        unset($_SESSION['battle_data']);
+
+        unset($_SESSION['battle_key']);
     }
 
-    $restart_url = ($type === 'gym') 
-        ? "battle.php?type=gym&id=$target_id&region=" . ($_GET['region'] ?? 'kanto')
-        : "battle.php?type=$type&id=$target_id";
+    $restart_url = ($btype === 'gym') 
+        ? "battle.php?type=gym&id={$target_id}&region=" . urlencode($region_name) . "&restart=1"
+        : "battle.php?type={$btype}&id={$target_id}&restart=1";
 
     echo json_encode([
         'status' => 'success',
         'first' => $first,
-        'player_move' => $ac['name'] ?? 'Ataque',
+        'player_move' => $ac['name'] ?? 'Tackle',
         'player_damage' => $randdam,
         'player_eff' => $dam,
+        'player_speed' => (int)$b1['speed'],
+        'player_type' => strtolower($ac['type'] ?? 'normal'),
         'enemy_move' => $movename,
         'enemy_damage' => $enemydamage,
         'enemy_eff' => $odam,
-        'hp' => $_SESSION['hp'],
-        'mhp' => $_SESSION['mhp'],
-        'e_hp' => $_SESSION['e_hp'],
-        'e_mhp' => $_SESSION['e_mhp'],
+        'enemy_speed' => (int)$e1['speed'],
+        'enemy_type' => strtolower($eac['type'] ?? 'normal'),
+        'hp' => (int)$_SESSION['hp'],
+        'mhp' => (int)$_SESSION['mhp'],
+        'e_hp' => (int)$_SESSION['e_hp'],
+        'e_mhp' => (int)$_SESSION['e_mhp'],
         'battle_status' => $battle_status,
         'rewards_html' => $rewards_html,
         'restart_url' => $restart_url
@@ -192,149 +190,332 @@ if (isset($_POST['ajax_fight'])) {
     exit();
 }
 
-// Traditional POST fallback handling
-$status_msg = "Battle begins between " . e($player_pokename) . " and " . e($enemy_pokename) . "!";
-if (isset($_POST['fight'])) {
-    $_SESSION['battle_data'] = $target_id;
-    include 'moves.php';
+// -------------------------------------------------------------
+// Traditional POST Fallback (Non-JS)
+// -------------------------------------------------------------
+$status_msg = "What will <strong>" . e($player_pokename) . "</strong> do?";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fight'])) {
+    require_once __DIR__ . '/moves.php';
 
     if ($b1['speed'] >= $e1['speed']) {
-        $_SESSION['e_hp'] -= $randdam;
-        if ($_SESSION['e_hp'] < 0) { $_SESSION['e_hp'] = 0; }
+        $_SESSION['e_hp'] = max(0, $_SESSION['e_hp'] - $randdam);
         if ($_SESSION['e_hp'] > 0) {
-            $_SESSION['hp'] -= $enemydamage;
-            if ($_SESSION['hp'] < 0) { $_SESSION['hp'] = 0; }
+            $_SESSION['hp'] = max(0, $_SESSION['hp'] - $enemydamage);
         }
     } else {
-        $_SESSION['hp'] -= $enemydamage;
-        if ($_SESSION['hp'] < 0) { $_SESSION['hp'] = 0; }
+        $_SESSION['hp'] = max(0, $_SESSION['hp'] - $enemydamage);
         if ($_SESSION['hp'] > 0) {
-            $_SESSION['e_hp'] -= $randdam;
-            if ($_SESSION['e_hp'] < 0) { $_SESSION['e_hp'] = 0; }
+            $_SESSION['e_hp'] = max(0, $_SESSION['e_hp'] - $randdam);
         }
     }
 
-    $status_msg = "Your $player_pokename used " . e($ac['name']) . " and dealt $randdam damage! " . e($dam) . "<br>";
+    $status_msg = "Your <strong>" . e($player_pokename) . "</strong> used <strong>" . e($ac['name']) . "</strong> and dealt <strong>{$randdam}</strong> damage! " . e($dam) . "<br>";
     if ($_SESSION['e_hp'] > 0) {
-        $status_msg .= "The opposing $enemy_pokename used " . e($movename) . " and dealt $enemydamage damage! " . e($odam);
+        $status_msg .= "The opposing <strong>" . e($enemy_pokename) . "</strong> used <strong>" . e($movename) . "</strong> and dealt <strong>{$enemydamage}</strong> damage! " . e($odam);
     }
 }
 
-// Calculate percentages for initial load
 $php_pct = max(0, min(100, floor(($_SESSION['hp'] / max(1, $_SESSION['mhp'])) * 100)));
 $ehp_pct = max(0, min(100, floor(($_SESSION['e_hp'] / max(1, $_SESSION['e_mhp'])) * 100)));
 
 $php_class = ($php_pct > 50) ? 'high' : (($php_pct > 20) ? 'medium' : 'low');
 $ehp_class = ($ehp_pct > 50) ? 'high' : (($ehp_pct > 20) ? 'medium' : 'low');
+
+// Dynamic authentic battle background
+$bg_image = ($btype === 'gym') ? 'images/battle/bg_gym.jpg' : 'images/battle/bg_field.jpg';
 ?>
 
-<div class="battle-arena-card" id="battle-arena">
-    <!-- Battle Stage -->
-    <div class="battle-stage">
-        <!-- Player Zone -->
-        <div class="combatant-zone player" id="zone-player">
-            <div class="floating-dmg" id="dmg-player" style="display:none;"></div>
-            <div class="combat-info-card">
-                <div class="combat-info-header">
-                    <strong><?php echo e($player_pokename); ?></strong>
-                    <span style="color: #34d399; font-weight: bold;">Lv. <?php echo (int)$_SESSION['b1lvl']; ?></span>
-                </div>
-                <div class="hp-track">
-                    <div class="hp-fill <?php echo $php_class; ?>" id="hp-bar-player" style="width: <?php echo $php_pct; ?>%;"></div>
-                </div>
-                <div style="font-size: 11px; text-align: right; margin-top: 4px; color: #94a3b8;">
-                    HP: <span id="hp-text-player"><?php echo (int)$_SESSION['hp']; ?></span> / <?php echo (int)$_SESSION['mhp']; ?>
-                </div>
-            </div>
-            <div class="pokemon-sprite-box">
-                <img src="images/Pokemon/<?php echo e($player_type); ?>/<?php echo rawurlencode($player_pokename); ?>.png" class="pokemon-sprite" id="sprite-player" alt="<?php echo e($player_pokename); ?>">
-            </div>
-            <div class="podium-base"></div>
+<div class="pokemon-battle-console" id="battle-arena">
+    <!-- Screen Bezel & Stage Viewport with Authentic Background -->
+    <div class="battle-screen-viewport" style="background: url('<?php echo $bg_image; ?>') center bottom / cover no-repeat;">
+        <!-- Top Toolbar: SFX Audio Toggle -->
+        <div style="position: absolute; top: 12px; right: 14px; z-index: 30;">
+            <button type="button" id="btn-sound-toggle" title="Toggle Sound Effects" style="background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; color: #fbbf24; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.4); transition: all 0.2s ease;">
+                <i class="fa-solid fa-volume-high" id="sound-icon"></i>
+                <span id="sound-text">SFX ON</span>
+            </button>
         </div>
 
-        <!-- Enemy Zone -->
-        <div class="combatant-zone enemy" id="zone-enemy">
-            <div class="floating-dmg" id="dmg-enemy" style="display:none;"></div>
-            <div class="combat-info-card">
-                <div class="combat-info-header">
-                    <strong><?php echo e($enemy_pokename); ?></strong>
-                    <span style="color: #f87171; font-weight: bold;">Lv. <?php echo (int)$_SESSION['e1lvl']; ?></span>
+        <!-- Enemy HUD (Top Left) -->
+        <div class="hud-plate enemy-hud" id="hud-enemy">
+            <div class="hud-top-row">
+                <span class="hud-name"><?php echo e($enemy_pokename); ?></span>
+                <div style="display: flex; gap: 5px; align-items: center;">
+                    <span style="font-size: 10px; color: #94a3b8; font-weight: 700;" title="Speed Stat">
+                        <i class="fa-solid fa-gauge-high" style="color: #f87171;"></i> <?php echo (int)$e1['speed']; ?>
+                    </span>
+                    <span class="hud-level">Lv. <?php echo (int)$_SESSION['e1lvl']; ?></span>
                 </div>
+            </div>
+            <div class="hud-hp-row">
+                <span class="hp-badge">HP</span>
                 <div class="hp-track">
                     <div class="hp-fill <?php echo $ehp_class; ?>" id="hp-bar-enemy" style="width: <?php echo $ehp_pct; ?>%;"></div>
                 </div>
-                <div style="font-size: 11px; text-align: right; margin-top: 4px; color: #94a3b8;">
-                    HP: <span id="hp-text-enemy"><?php echo (int)$_SESSION['e_hp']; ?></span> / <?php echo (int)$_SESSION['e_mhp']; ?>
+            </div>
+            <div class="hud-hp-num">
+                <span id="hp-text-enemy"><?php echo (int)$_SESSION['e_hp']; ?></span> / <?php echo (int)$_SESSION['e_mhp']; ?>
+            </div>
+        </div>
+
+        <!-- Enemy Podium (Top Right) -->
+        <div class="battle-podium enemy-podium" id="zone-enemy">
+            <div class="floating-dmg" id="dmg-enemy" style="display: none;"></div>
+            <div class="sprite-wrapper">
+                <img src="images/Pokemon/<?php echo e($enemy_type); ?>/<?php echo rawurlencode($enemy_pokename); ?>.png" 
+                     class="pokemon-sprite sprite-enemy" 
+                     id="sprite-enemy" 
+                     alt="<?php echo e($enemy_pokename); ?>"
+                     onerror="this.src='images/Pokemon/Normal/<?php echo rawurlencode($enemy_pokename); ?>.png';">
+            </div>
+            <div class="podium-shadow enemy-shadow"></div>
+        </div>
+
+        <!-- Player Podium (Bottom Left) -->
+        <div class="battle-podium player-podium" id="zone-player">
+            <div class="floating-dmg" id="dmg-player" style="display: none;"></div>
+            <div class="sprite-wrapper">
+                <img src="images/Pokemon/<?php echo e($player_type); ?>/<?php echo rawurlencode($player_pokename); ?>.png" 
+                     class="pokemon-sprite sprite-player" 
+                     id="sprite-player" 
+                     alt="<?php echo e($player_pokename); ?>"
+                     onerror="this.src='images/Pokemon/Normal/<?php echo rawurlencode($player_pokename); ?>.png';">
+            </div>
+            <div class="podium-shadow player-shadow"></div>
+        </div>
+
+        <!-- Player HUD (Bottom Right) -->
+        <div class="hud-plate player-hud" id="hud-player">
+            <div class="hud-top-row">
+                <span class="hud-name"><?php echo e($player_pokename); ?></span>
+                <div style="display: flex; gap: 5px; align-items: center;">
+                    <span style="font-size: 10px; color: #94a3b8; font-weight: 700;" title="Speed Stat">
+                        <i class="fa-solid fa-gauge-high" style="color: #34d399;"></i> <?php echo (int)$b1['speed']; ?>
+                    </span>
+                    <span class="hud-level">Lv. <?php echo (int)$_SESSION['b1lvl']; ?></span>
                 </div>
             </div>
-            <div class="pokemon-sprite-box">
-                <img src="images/Pokemon/<?php echo e($enemy_type); ?>/<?php echo rawurlencode($enemy_pokename); ?>.png" class="pokemon-sprite" id="sprite-enemy" alt="<?php echo e($enemy_pokename); ?>">
+            <div class="hud-hp-row">
+                <span class="hp-badge">HP</span>
+                <div class="hp-track">
+                    <div class="hp-fill <?php echo $php_class; ?>" id="hp-bar-player" style="width: <?php echo $php_pct; ?>%;"></div>
+                </div>
             </div>
-            <div class="podium-base enemy-base"></div>
+            <div class="hud-hp-num">
+                HP: <span id="hp-text-player"><?php echo (int)$_SESSION['hp']; ?></span> / <?php echo (int)$_SESSION['mhp']; ?>
+            </div>
         </div>
     </div>
 
-    <!-- Battle Logs Feed -->
-    <div class="battle-log-feed" id="battle-log">
-        <?php echo $status_msg; ?>
-    </div>
-
-    <!-- End Game Banner (Hidden by default) -->
-    <div id="battle-end-container" style="display: none;"></div>
-
-    <!-- Interactive Moves Controls -->
-    <?php if ($_SESSION['hp'] > 0 && $_SESSION['e_hp'] > 0): ?>
-    <div id="controls-container">
-        <form id="battle-form" method="POST" action="">
-            <input type="hidden" name="MouseX" value="100">
-            <input type="hidden" name="MouseY" value="100">
-            <p style="margin: 0 0 8px; font-weight: 600; color: #93c5fd;">Select a Move:</p>
-            <div class="moves-grid">
-                <label class="move-btn selected">
-                    <input type="radio" name="attack" value="<?php echo (int)$move1['id']; ?>" checked style="display: none;">
-                    <strong><i class='fa-solid fa-crossed-swords'></i> <?php echo e($move1['name']); ?></strong><br>
-                    <span style="font-size: 11px; opacity: 0.7;">Power: <?php echo (int)$move1['power']; ?></span>
-                </label>
-                <label class="move-btn">
-                    <input type="radio" name="attack" value="<?php echo (int)$move2['id']; ?>" style="display: none;">
-                    <strong><i class='fa-solid fa-crossed-swords'></i> <?php echo e($move2['name']); ?></strong><br>
-                    <span style="font-size: 11px; opacity: 0.7;">Power: <?php echo (int)$move2['power']; ?></span>
-                </label>
-                <label class="move-btn">
-                    <input type="radio" name="attack" value="<?php echo (int)$move3['id']; ?>" style="display: none;">
-                    <strong><i class='fa-solid fa-crossed-swords'></i> <?php echo e($move3['name']); ?></strong><br>
-                    <span style="font-size: 11px; opacity: 0.7;">Power: <?php echo (int)$move3['power']; ?></span>
-                </label>
-                <label class="move-btn">
-                    <input type="radio" name="attack" value="<?php echo (int)$move4['id']; ?>" style="display: none;">
-                    <strong><i class='fa-solid fa-crossed-swords'></i> <?php echo e($move4['name']); ?></strong><br>
-                    <span style="font-size: 11px; opacity: 0.7;">Power: <?php echo (int)$move4['power']; ?></span>
-                </label>
-            </div>
-            <div style="margin-top: 15px; text-align: center;">
-                <button type="submit" name="fight" id="btn-attack" class="button" style="width: 100%; max-width: 300px; padding: 12px; font-size: 16px;">
-                    <i class='fa-solid fa-bolt'></i> Attack!
-                </button>
-            </div>
-        </form>
-    </div>
-    <?php else: ?>
-        <div style="text-align: center; margin-top: 15px;">
-            <?php 
-                $retry_url = ($type === 'gym') 
-                    ? "battle.php?type=gym&id=$target_id&region=" . ($_GET['region'] ?? 'kanto')
-                    : "battle.php?type=$type&id=$target_id";
-            ?>
-            <a href="<?php echo $retry_url; ?>" class="button" style="display: inline-block; padding: 12px 24px;">Restart Battle</a>
+    <!-- Integrated Command Bar (Inside the Battle Console!) -->
+    <div class="battle-command-dock">
+        <!-- Message / Dialogue Box (Left) -->
+        <div class="dialog-box" id="battle-log">
+            <i class="fa-solid fa-comment-dots" style="color: #60a5fa; margin-right: 8px;"></i>
+            <span>What will <strong><?php echo e($player_pokename); ?></strong> do?</span>
         </div>
-    <?php endif; ?>
+
+        <!-- Moves Box / Action Controls (Right) -->
+        <div class="action-box" id="controls-container">
+            <?php if ($_SESSION['hp'] > 0 && $_SESSION['e_hp'] > 0): ?>
+            <form id="battle-form" method="POST" action="">
+                <input type="hidden" name="MouseX" value="100">
+                <input type="hidden" name="MouseY" value="100">
+                <input type="hidden" name="target_id" value="<?php echo (int)$target_id; ?>">
+                <input type="hidden" name="type" value="<?php echo e($btype); ?>">
+                <input type="hidden" name="region" value="<?php echo e($region_name); ?>">
+                <input type="hidden" name="attack" id="input-attack-id" value="<?php echo (int)$move1['id']; ?>">
+                <input type="hidden" name="fight" value="1">
+
+                <div class="moves-command-grid">
+                    <?php 
+                    $moves = [$move1, $move2, $move3, $move4];
+                    foreach ($moves as $m): 
+                        $m_type = strtolower($m['type'] ?? 'normal');
+                        $m_id = (int)$m['id'];
+                        $m_power = (int)$m['power'];
+                        $m_name = e($m['name']);
+                    ?>
+                        <button type="button" class="move-command-btn" data-move-id="<?php echo $m_id; ?>" data-move-type="<?php echo $m_type; ?>" title="<?php echo $m_name; ?>">
+                            <div class="m-name"><?php echo $m_name; ?></div>
+                            <div class="m-meta">
+                                <span class="m-type-pill type-pill-<?php echo $m_type; ?>"><?php echo strtoupper($m['type'] ?? 'NORMAL'); ?></span>
+                                <span class="m-power">PWR <?php echo $m_power; ?></span>
+                            </div>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+            </form>
+            <?php else: ?>
+                <div style="display: flex; align-items: center; justify-content: center; height: 100%;">
+                    <?php 
+                        $retry_url = ($btype === 'gym') 
+                            ? "battle.php?type=gym&id={$target_id}&region=" . urlencode($region_name) . "&restart=1"
+                            : "battle.php?type={$btype}&id={$target_id}&restart=1";
+                    ?>
+                    <a href="<?php echo $retry_url; ?>" class="button" style="padding: 10px 24px; font-size: 13px;">
+                        <i class="fa-solid fa-rotate-right"></i> Battle Again
+                    </a>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- End Game Overlay / Banner inside Command Dock -->
+        <div id="battle-end-container" class="battle-end-dock" style="display: none;"></div>
+    </div>
 </div>
 
 <script>
+// Web Audio API Sound Synthesizer (Instant playback, retro Pokemon soundscape)
+const AudioEngine = (function() {
+    let ctx = null;
+    let enabled = localStorage.getItem("pokemon_battle_sfx") !== "false";
+
+    function getContext() {
+        if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === "suspended") {
+            ctx.resume();
+        }
+        return ctx;
+    }
+
+    return {
+        isEnabled() { return enabled; },
+        toggle() {
+            enabled = !enabled;
+            localStorage.setItem("pokemon_battle_sfx", enabled);
+            return enabled;
+        },
+        playAttack(type) {
+            if (!enabled) return;
+            const c = getContext();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.connect(gain);
+            gain.connect(c.destination);
+
+            if (['fire', 'water', 'electric', 'psychic', 'dragon', 'ice'].includes(type)) {
+                // Special elemental beam / high sweep
+                osc.type = "sawtooth";
+                osc.frequency.setValueAtTime(950, now);
+                osc.frequency.exponentialRampToValueAtTime(180, now + 0.26);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.26);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            } else {
+                // Physical punch / tackle strike
+                osc.type = "square";
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.18);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            }
+        },
+        playHit() {
+            if (!enabled) return;
+            const c = getContext();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(180, now);
+            osc.frequency.exponentialRampToValueAtTime(35, now + 0.16);
+            gain.gain.setValueAtTime(0.45, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + 0.16);
+        },
+        playSuperEffective() {
+            if (!enabled) return;
+            const c = getContext();
+            if (!c) return;
+            const now = c.currentTime;
+            [300, 480].forEach(freq => {
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = "square";
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(40, now + 0.24);
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.24);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.24);
+            });
+        },
+        playFaint() {
+            if (!enabled) return;
+            const c = getContext();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(380, now);
+            osc.frequency.exponentialRampToValueAtTime(45, now + 0.55);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + 0.55);
+        },
+        playVictory() {
+            if (!enabled) return;
+            const c = getContext();
+            if (!c) return;
+            const now = c.currentTime;
+            // 8-bit Victory fanfare notes: C5, E5, G5, C6
+            const notes = [523.25, 659.25, 783.99, 1046.50];
+            notes.forEach((freq, idx) => {
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(freq, now + (idx * 0.12));
+                gain.gain.setValueAtTime(0.25, now + (idx * 0.12));
+                gain.gain.exponentialRampToValueAtTime(0.01, now + (idx * 0.12) + 0.22);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now + (idx * 0.12));
+                osc.stop(now + (idx * 0.12) + 0.25);
+            });
+        },
+        playClick() {
+            if (!enabled) return;
+            const c = getContext();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(850, now);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + 0.05);
+        }
+    };
+})();
+
 document.addEventListener("DOMContentLoaded", function() {
     const arena = document.getElementById("battle-arena");
     const form = document.getElementById("battle-form");
-    const btnAttack = document.getElementById("btn-attack");
+    const attackInput = document.getElementById("input-attack-id");
+    const moveButtons = document.querySelectorAll(".move-command-btn");
     const logBox = document.getElementById("battle-log");
     const spritePlayer = document.getElementById("sprite-player");
     const spriteEnemy = document.getElementById("sprite-enemy");
@@ -346,15 +527,30 @@ document.addEventListener("DOMContentLoaded", function() {
     const hpTextEnemy = document.getElementById("hp-text-enemy");
     const controls = document.getElementById("controls-container");
     const endContainer = document.getElementById("battle-end-container");
+    const btnSoundToggle = document.getElementById("btn-sound-toggle");
+    const soundIcon = document.getElementById("sound-icon");
+    const soundText = document.getElementById("sound-text");
 
-    // Move button selection styling
-    const moveButtons = document.querySelectorAll(".move-btn");
-    moveButtons.forEach(btn => {
-        btn.addEventListener("click", function() {
-            moveButtons.forEach(b => b.classList.remove("selected"));
-            btn.classList.add("selected");
+    let isBattling = false;
+    const playerPokeName = "<?php echo addslashes(e($player_pokename)); ?>";
+
+    // Initialize Audio Toggle state
+    function updateSoundUI(on) {
+        if (soundIcon && soundText) {
+            soundIcon.className = on ? "fa-solid fa-volume-high" : "fa-solid fa-volume-xmark";
+            soundText.innerText = on ? "SFX ON" : "SFX OFF";
+            btnSoundToggle.style.color = on ? "#fbbf24" : "#94a3b8";
+        }
+    }
+    updateSoundUI(AudioEngine.isEnabled());
+
+    if (btnSoundToggle) {
+        btnSoundToggle.addEventListener("click", function() {
+            const newState = AudioEngine.toggle();
+            updateSoundUI(newState);
+            if (newState) AudioEngine.playClick();
         });
-    });
+    }
 
     function updateHpBar(barElem, textElem, currentHp, maxHp) {
         const pct = Math.max(0, Math.min(100, Math.floor((currentHp / Math.max(1, maxHp)) * 100)));
@@ -371,158 +567,244 @@ document.addEventListener("DOMContentLoaded", function() {
         }
     }
 
-    function showFloatingDamage(elem, damage, isCritical = false) {
-        elem.innerText = (isCritical ? "CRÍTICO! -" : "-") + damage + " HP";
+    function showFloatingDamage(elem, damage, isCritical) {
+        elem.innerText = (isCritical ? "SUPER! -" : "-") + damage + " HP";
         elem.className = "floating-dmg" + (isCritical ? " critical" : "");
         elem.style.display = "block";
-        setTimeout(() => { elem.style.display = "none"; }, 1200);
+        setTimeout(() => { elem.style.display = "none"; }, 1100);
     }
 
-    if (!form) return;
+    function setButtonsDisabled(disabled) {
+        moveButtons.forEach(btn => {
+            btn.disabled = disabled;
+        });
+    }
 
-    form.addEventListener("submit", function(e) {
-        e.preventDefault();
-        if (btnAttack.disabled) return;
+    if (!form || moveButtons.length === 0) return;
 
-        btnAttack.disabled = true;
-        btnAttack.innerText = "Luchando...";
+    moveButtons.forEach(btn => {
+        btn.addEventListener("click", function() {
+            if (isBattling) return;
+
+            const moveId = btn.getAttribute("data-move-id");
+            const moveType = btn.getAttribute("data-move-type") || "normal";
+            if (attackInput) {
+                attackInput.value = moveId;
+            }
+
+            AudioEngine.playClick();
+            executeAttackTurn(btn, moveType);
+        });
+    });
+
+    function executeAttackTurn(clickedBtn, moveType) {
+        isBattling = true;
+        setButtonsDisabled(true);
+
+        const originalBtnContent = clickedBtn.innerHTML;
+        clickedBtn.innerHTML = "<div style='display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;'><i class='fa-solid fa-spinner fa-spin' style='margin-right:6px;'></i> Striking...</div>";
 
         const formData = new FormData(form);
         formData.append("ajax_fight", "1");
 
-        fetch(window.location.href, {
+        fetch("battle.php", {
             method: "POST",
             body: formData
         })
         .then(res => res.json())
         .then(data => {
             if (data.status !== "success") {
-                alert("Error processing turn");
-                btnAttack.disabled = false;
+                alert(data.message || "Error processing battle turn");
+                clickedBtn.innerHTML = originalBtnContent;
+                setButtonsDisabled(false);
+                isBattling = false;
                 return;
             }
 
-            // Sequence execution depending on speed
+            const isSuperPlayer = data.player_eff && data.player_eff.includes("Super");
+            const isSuperEnemy = data.enemy_eff && data.enemy_eff.includes("Super");
+
             if (data.first === "player") {
-                // 1. Player attacks
+                // 1. Player attacks first
+                AudioEngine.playAttack(data.player_type || moveType);
                 spritePlayer.classList.add("anim-player-attack");
+                logBox.innerHTML = "<span><i class='fa-solid fa-gauge-high' style='color:#34d399; margin-right:5px;'></i> <strong>" + playerPokeName + "</strong> is faster (Speed " + data.player_speed + " vs " + data.enemy_speed + ") and uses <strong>" + data.player_move + "</strong>!</span>";
+
                 setTimeout(() => {
                     spritePlayer.classList.remove("anim-player-attack");
                     arena.classList.add("anim-shake");
                     spriteEnemy.classList.add("anim-hit");
-                    showFloatingDamage(dmgEnemy, data.player_damage, (data.player_eff && data.player_eff.includes("Super")));
+                    if (isSuperPlayer) {
+                        AudioEngine.playSuperEffective();
+                    } else {
+                        AudioEngine.playHit();
+                    }
+                    showFloatingDamage(dmgEnemy, data.player_damage, isSuperPlayer);
                     updateHpBar(hpBarEnemy, hpTextEnemy, data.e_hp, data.e_mhp);
-                    logBox.innerHTML = "<i class='fa-solid fa-crossed-swords'></i> Your Pokémon used <strong>" + data.player_move + "</strong> and dealt <strong>" + data.player_damage + "</strong> damage! " + (data.player_eff ? "<em>" + data.player_eff + "</em>" : "");
+
+                    let logDetails = "<span><i class='fa-solid fa-burst' style='color:#38bdf8; margin-right:5px;'></i> <strong>" + playerPokeName + "</strong> dealt <strong>" + data.player_damage + "</strong> damage! ";
+                    if (data.player_eff) {
+                        logDetails += "<span style='color:#fbbf24;'><em>" + data.player_eff + "</em></span>";
+                    }
+                    logDetails += "</span>";
+                    logBox.innerHTML = logDetails;
 
                     setTimeout(() => {
                         arena.classList.remove("anim-shake");
                         spriteEnemy.classList.remove("anim-hit");
 
                         if (data.e_hp <= 0) {
-                            // Enemy faints
+                            // Enemy fainted
+                            AudioEngine.playFaint();
                             spriteEnemy.classList.add("anim-faint");
-                            logBox.innerHTML += "<br><i class='fa-solid fa-explosion'></i> The opposing Pokémon fainted!";
+                            logBox.innerHTML = "<span><i class='fa-solid fa-trophy' style='color:#fbbf24; margin-right:6px;'></i> <strong>The opposing Pokémon fainted! Victory!</strong></span>";
                             setTimeout(() => {
+                                AudioEngine.playVictory();
                                 controls.style.display = "none";
-                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:15px;'><a href='" + data.restart_url + "' class='button'>Continue</a></div>";
+                                logBox.style.display = "none";
+                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:14px;'><a href='" + data.restart_url + "' class='button' style='padding: 10px 24px; font-size: 13px;'><i class='fa-solid fa-arrow-right'></i> Continue</a></div>";
                                 endContainer.style.display = "block";
-                            }, 800);
+                            }, 700);
                         } else {
-                            // Enemy retaliates
+                            // Enemy counters
                             setTimeout(() => {
+                                AudioEngine.playAttack(data.enemy_type || 'normal');
                                 spriteEnemy.classList.add("anim-enemy-attack");
                                 setTimeout(() => {
                                     spriteEnemy.classList.remove("anim-enemy-attack");
                                     arena.classList.add("anim-shake");
                                     spritePlayer.classList.add("anim-hit");
-                                    showFloatingDamage(dmgPlayer, data.enemy_damage);
+                                    if (isSuperEnemy) {
+                                        AudioEngine.playSuperEffective();
+                                    } else {
+                                        AudioEngine.playHit();
+                                    }
+                                    showFloatingDamage(dmgPlayer, data.enemy_damage, isSuperEnemy);
                                     updateHpBar(hpBarPlayer, hpTextPlayer, data.hp, data.mhp);
-                                    logBox.innerHTML += "<br><i class='fa-solid fa-bolt'></i> Opponent used <strong>" + data.enemy_move + "</strong> and dealt <strong>" + data.enemy_damage + "</strong> damage!";
+
+                                    let enemyLog = "<span><i class='fa-solid fa-fire' style='color:#f87171; margin-right:5px;'></i> Opponent used <strong>" + data.enemy_move + "</strong> for <strong>" + data.enemy_damage + "</strong> dmg! ";
+                                    if (data.enemy_eff) {
+                                        enemyLog += "<span style='color:#fbbf24;'><em>" + data.enemy_eff + "</em></span>";
+                                    }
+                                    enemyLog += "</span>";
+                                    logBox.innerHTML = enemyLog;
 
                                     setTimeout(() => {
                                         arena.classList.remove("anim-shake");
                                         spritePlayer.classList.remove("anim-hit");
 
                                         if (data.hp <= 0) {
+                                            AudioEngine.playFaint();
                                             spritePlayer.classList.add("anim-faint");
+                                            logBox.innerHTML = "<span><i class='fa-solid fa-skull' style='color:#ef4444; margin-right:6px;'></i> <strong>Your Pokémon fainted!</strong></span>";
                                             setTimeout(() => {
                                                 controls.style.display = "none";
-                                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:15px;'><a href='" + data.restart_url + "' class='button'>Retry</a></div>";
+                                                logBox.style.display = "none";
+                                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:14px;'><a href='" + data.restart_url + "' class='button' style='padding: 10px 24px; font-size: 13px;'><i class='fa-solid fa-rotate-right'></i> Retry Battle</a></div>";
                                                 endContainer.style.display = "block";
-                                            }, 800);
+                                            }, 700);
                                         } else {
-                                            btnAttack.disabled = false;
-                                            btnAttack.innerHTML = "<i class='fa-solid fa-bolt'></i> Attack!";
+                                            clickedBtn.innerHTML = originalBtnContent;
+                                            setButtonsDisabled(false);
+                                            isBattling = false;
                                         }
-                                    }, 450);
+                                    }, 400);
                                 }, 300);
                             }, 400);
                         }
-                    }, 550);
+                    }, 500);
                 }, 300);
             } else {
-                // Enemy attacks first
+                // 2. Enemy attacks first due to higher speed
+                AudioEngine.playAttack(data.enemy_type || 'normal');
                 spriteEnemy.classList.add("anim-enemy-attack");
+                logBox.innerHTML = "<span><i class='fa-solid fa-gauge-high' style='color:#f87171; margin-right:5px;'></i> Opponent strikes first due to higher Speed (" + data.enemy_speed + " vs " + data.player_speed + ") with <strong>" + data.enemy_move + "</strong>!</span>";
+
                 setTimeout(() => {
                     spriteEnemy.classList.remove("anim-enemy-attack");
                     arena.classList.add("anim-shake");
                     spritePlayer.classList.add("anim-hit");
-                    showFloatingDamage(dmgPlayer, data.enemy_damage);
+                    if (isSuperEnemy) {
+                        AudioEngine.playSuperEffective();
+                    } else {
+                        AudioEngine.playHit();
+                    }
+                    showFloatingDamage(dmgPlayer, data.enemy_damage, isSuperEnemy);
                     updateHpBar(hpBarPlayer, hpTextPlayer, data.hp, data.mhp);
-                    logBox.innerHTML = "<i class='fa-solid fa-bolt'></i> Opponent used <strong>" + data.enemy_move + "</strong> and dealt <strong>" + data.enemy_damage + "</strong> damage!";
 
                     setTimeout(() => {
                         arena.classList.remove("anim-shake");
                         spritePlayer.classList.remove("anim-hit");
 
                         if (data.hp <= 0) {
+                            // Player fainted
+                            AudioEngine.playFaint();
                             spritePlayer.classList.add("anim-faint");
-                            logBox.innerHTML += "<br><i class='fa-solid fa-explosion'></i> Your Pokémon fainted!";
+                            logBox.innerHTML = "<span><i class='fa-solid fa-skull' style='color:#ef4444; margin-right:6px;'></i> <strong>Your Pokémon fainted!</strong></span>";
                             setTimeout(() => {
                                 controls.style.display = "none";
-                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:15px;'><a href='" + data.restart_url + "' class='button'>Retry</a></div>";
+                                logBox.style.display = "none";
+                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:14px;'><a href='" + data.restart_url + "' class='button' style='padding: 10px 24px; font-size: 13px;'><i class='fa-solid fa-rotate-right'></i> Retry Battle</a></div>";
                                 endContainer.style.display = "block";
-                            }, 800);
+                            }, 700);
                         } else {
-                            // Player retaliates
+                            // Player counter-attacks
                             setTimeout(() => {
+                                AudioEngine.playAttack(data.player_type || moveType);
                                 spritePlayer.classList.add("anim-player-attack");
                                 setTimeout(() => {
                                     spritePlayer.classList.remove("anim-player-attack");
                                     arena.classList.add("anim-shake");
                                     spriteEnemy.classList.add("anim-hit");
-                                    showFloatingDamage(dmgEnemy, data.player_damage, (data.player_eff && data.player_eff.includes("Super")));
+                                    if (isSuperPlayer) {
+                                        AudioEngine.playSuperEffective();
+                                    } else {
+                                        AudioEngine.playHit();
+                                    }
+                                    showFloatingDamage(dmgEnemy, data.player_damage, isSuperPlayer);
                                     updateHpBar(hpBarEnemy, hpTextEnemy, data.e_hp, data.e_mhp);
-                                    logBox.innerHTML += "<br><i class='fa-solid fa-crossed-swords'></i> Your Pokémon used <strong>" + data.player_move + "</strong> and dealt <strong>" + data.player_damage + "</strong> damage! " + (data.player_eff ? "<em>" + data.player_eff + "</em>" : "");
+
+                                    let pLog = "<span><i class='fa-solid fa-bolt' style='color:#38bdf8; margin-right:5px;'></i> <strong>" + playerPokeName + "</strong> counter-attacked with <strong>" + data.player_move + "</strong> for <strong>" + data.player_damage + "</strong> dmg! ";
+                                    if (data.player_eff) {
+                                        pLog += "<span style='color:#fbbf24;'><em>" + data.player_eff + "</em></span>";
+                                    }
+                                    pLog += "</span>";
+                                    logBox.innerHTML = pLog;
 
                                     setTimeout(() => {
                                         arena.classList.remove("anim-shake");
                                         spriteEnemy.classList.remove("anim-hit");
 
                                         if (data.e_hp <= 0) {
+                                            AudioEngine.playFaint();
                                             spriteEnemy.classList.add("anim-faint");
+                                            logBox.innerHTML = "<span><i class='fa-solid fa-trophy' style='color:#fbbf24; margin-right:6px;'></i> <strong>The opposing Pokémon fainted! Victory!</strong></span>";
                                             setTimeout(() => {
+                                                AudioEngine.playVictory();
                                                 controls.style.display = "none";
-                                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:15px;'><a href='" + data.restart_url + "' class='button'>Continue</a></div>";
+                                                logBox.style.display = "none";
+                                                endContainer.innerHTML = data.rewards_html + "<div style='text-align:center; margin-top:14px;'><a href='" + data.restart_url + "' class='button' style='padding: 10px 24px; font-size: 13px;'><i class='fa-solid fa-arrow-right'></i> Continue</a></div>";
                                                 endContainer.style.display = "block";
-                                            }, 800);
+                                            }, 700);
                                         } else {
-                                            btnAttack.disabled = false;
-                                            btnAttack.innerHTML = "<i class='fa-solid fa-bolt'></i> Attack!";
+                                            clickedBtn.innerHTML = originalBtnContent;
+                                            setButtonsDisabled(false);
+                                            isBattling = false;
                                         }
-                                    }, 450);
+                                    }, 400);
                                 }, 300);
                             }, 400);
                         }
-                    }, 550);
+                    }, 500);
                 }, 300);
             }
         })
         .catch(err => {
-            console.error(err);
-            btnAttack.disabled = false;
-            btnAttack.innerHTML = "<i class='fa-solid fa-bolt'></i> Attack!";
+            console.error("Battle turn error:", err);
+            clickedBtn.innerHTML = originalBtnContent;
+            setButtonsDisabled(false);
+            isBattling = false;
         });
-    });
+    }
 });
 </script>

@@ -4,7 +4,7 @@
 		<!-- Right Sidebar: Trainer Card & Exploration Shortcuts -->
 		<aside class="right-nav">
 			<!-- Trainer Card Widget -->
-			<div class="trainer-card-widget">
+			<div class="trainer-card-widget" id="trainer-card-hud">
 				<div class="trainer-avatar-frame">
 					<img class="trainer-avatar-img" src="images/avatars/<?php echo e($get_info['avatar'] ?? '0'); ?>.png" alt="Avatar">
 				</div>
@@ -62,6 +62,7 @@
 					<span>Market & Economy</span>
 				</div>
 				<ul class="nav-links">
+					<li><a href="itemshop.php"><i class='fa-solid fa-store'></i> Poké Mart (Items & Balls)</a></li>
 					<li><a href="buy.php"><i class='fa-solid fa-cart-shopping'></i> Buy Pokémon</a></li>
 					<li><a href="sell.php"><i class='fa-solid fa-tag'></i> Sell Pokémon</a></li>
 					<li><a href="trading.php"><i class='fa-solid fa-handshake'></i> Secure Trade</a></li>
@@ -135,5 +136,6 @@
 		</div>
 	</footer>
 </div> <!-- end .wrapper -->
+<script src="js/spa_router.js" defer></script>
 </body>
 </html>

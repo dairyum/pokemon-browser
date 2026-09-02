@@ -1,5 +1,5 @@
 <?php include 'include/top_header.php';
-if($hideout != 1) {
+if ($hideout != 1 && $rank2 != 4) {
 echo "
 <li class='header'>Random Swap</li>
 <li class='main'>

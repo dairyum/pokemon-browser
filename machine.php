@@ -1,6 +1,6 @@
 <?php 
 include 'include/top_header.php';
-if($hideout != 1) {
+if ($hideout != 1 && $rank2 != 4) {
 echo "
 <li class='header'>Golden Machine</li>
 <li class='main'>

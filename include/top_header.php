@@ -72,6 +72,7 @@ foreach ($party_rows as $row) {
 	<meta name="description" content="Pokémon Legion RPG - Online Pokémon MMORPG" />
 </head>
 <body>
+<div id="spa-progress-bar"></div>
 <div class="wrapper">
 	<!-- Top Notification & Quick Bar (HUD) -->
 	<header class="game-topbar">
@@ -116,7 +117,7 @@ foreach ($party_rows as $row) {
 	</div>
 
 	<!-- Interactive 6-Party Slot Bar -->
-	<section class="party-section">
+	<section class="party-section" id="global-party-hud">
 		<div class="party-header-bar">
 			<div class="party-title">
 				<span class="party-icon"><i class='fa-solid fa-bolt'></i></span>
@@ -192,11 +193,13 @@ foreach ($party_rows as $row) {
 			<div class="nav-card">
 				<div class="nav-card-header">
 					<span class="nav-icon"><i class='fa-solid fa-gamepad'></i></span>
-					<span><?php echo ($rank2 === 3 ? 'Staff CP' : 'Player CP'); ?></span>
+					<span><?php echo ($rank2 === 4 ? 'Admin CP' : ($rank2 >= 2 && $rank2 <= 5 ? 'Staff CP' : 'Player CP')); ?></span>
 				</div>
 				<ul class="nav-links">
-					<?php if ($rank2 === 3): ?>
-						<li><a href="staff_cp.php"><i class='fa-solid fa-shield-halved'></i> Staff CP</a></li>
+					<?php if ($rank2 === 4): ?>
+						<li><a href="admin_cp.php" style="color: #f87171; font-weight: 700;"><i class='fa-solid fa-screwdriver-wrench'></i> Admin CP</a></li>
+					<?php elseif ($rank2 >= 2 && $rank2 <= 5): ?>
+						<li><a href="staff_cp.php" style="color: #60a5fa; font-weight: 700;"><i class='fa-solid fa-shield-halved'></i> Staff CP</a></li>
 					<?php endif; ?>
 					<li><a href="members.php"><i class='fa-solid fa-house'></i> Home / Dashboard</a></li>
 					<li><a href="profile.php?id=<?php echo $id; ?>"><i class='fa-solid fa-user'></i> My Profile</a></li>
@@ -204,6 +207,7 @@ foreach ($party_rows as $row) {
 					<li><a href="evolution.php"><i class='fa-solid fa-wand-magic-sparkles'></i> Evolution</a></li>
 					<li><a href="changemoves.php"><i class='fa-solid fa-rotate'></i> Change Moves</a></li>
 					<li><a href="pokemoncenter.php"><i class='fa-solid fa-heart'></i> Pokémon Center</a></li>
+					<li><a href="itemshop.php"><i class='fa-solid fa-store'></i> Poké Mart</a></li>
 					<li><a href="daily_gift.php"><i class='fa-solid fa-gift'></i> Daily Gift</a></li>
 					<li><a href="search.php"><i class='fa-solid fa-magnifying-glass'></i> Search Trainer</a></li>
 				</ul>
@@ -221,6 +225,9 @@ foreach ($party_rows as $row) {
 					<li><a href="gym.php?region=sinnoh"><i class='fa-solid fa-landmark'></i> Sinnoh</a></li>
 					<li><a href="gym.php?region=unova"><i class='fa-solid fa-landmark'></i> Unova</a></li>
 					<li><a href="battle_trainer.php"><i class='fa-solid fa-bolt'></i> Player Battles</a></li>
+					<?php if ($hideout === 1 || $rank2 === 4): ?>
+						<li><a href="hideout.php" style="color: #f87171; font-weight: 600;"><i class='fa-solid fa-user-secret'></i> Rocket Hideout</a></li>
+					<?php endif; ?>
 				</ul>
 			</div>
 
@@ -266,5 +273,5 @@ foreach ($party_rows as $row) {
 		</aside>
 
 		<!-- Center Main Content Column -->
-		<main class="content">
+		<main class="content" id="main-content-region">
 			<ul class="content-list">

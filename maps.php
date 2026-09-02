@@ -1,19 +1,26 @@
 <?php
-require_once 'include/top_header.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once 'include/db.php';
 
+if (!isset($_SESSION['id'])) {
+    if (isset($_POST['ajax_action'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 'error', 'message' => 'Please log in to continue.']);
+        exit();
+    }
+    header("Location: login.php");
+    exit();
+}
+
+$id = (int)$_SESSION['id'];
 $mapid = (int)($_GET['id'] ?? 1);
 if ($mapid < 1 || $mapid > 8) {
     $mapid = 1;
 }
 
 $map = db_fetch_one($conn, "SELECT * FROM maps WHERE id = ?", [$mapid]);
-if (!$map) {
-    echo "<li class='main'><div class='error'>That map does not exist.</div></li>";
-    include 'include/footer.php';
-    exit();
-}
-
-$map_name = $map['name'];
 
 // Helper to get pokeballs
 function getUserPokeballs(mysqli $conn, int $userId): array {
@@ -25,16 +32,16 @@ function getUserPokeballs(mysqli $conn, int $userId): array {
     return ['list' => $balls, 'total' => $total];
 }
 
-$ball_info = getUserPokeballs($conn, $id);
-
-// AJAX Handler
+// -------------------------------------------------------------
+// AJAX Endpoint: Process Map Exploration & Catching (Zero HTML output!)
+// -------------------------------------------------------------
 if (isset($_POST['ajax_action'])) {
     header('Content-Type: application/json; charset=utf-8');
     $action = $_POST['ajax_action'];
 
     if ($action === 'search') {
-        // Increase happiness of slot 1 pokemon
-        db_query($conn, "UPDATE pokemon SET hapiness = hapiness + 1 WHERE owner_id = ? AND slot = 1", [$id]);
+        // Increase happiness of player's active pokemon
+        db_query($conn, "UPDATE pokemon SET hapiness = hapiness + 1 WHERE owner_id = ? AND slot BETWEEN 1 AND 6 ORDER BY slot ASC LIMIT 1", [$id]);
         unset($_SESSION['catch']);
         $_SESSION['map_cap'] = ($_SESSION['map_cap'] ?? 0) + 1;
 
@@ -66,7 +73,7 @@ if (isset($_POST['ajax_action'])) {
             ]);
             exit();
         } elseif ($roll <= 6) {
-            // Pokemon appeared
+            // Wild Pokemon appeared
             $poke_slot = mt_rand(1, 9);
             $pokename = $map['poke' . $poke_slot] ?? 'Pidgey';
             
@@ -96,7 +103,7 @@ if (isset($_POST['ajax_action'])) {
             echo json_encode([
                 'status' => 'empty',
                 'title' => 'Area Cleared',
-                'message' => "You searched through the tall grass but didn't find any Pokémon this time. Keep exploring!"
+                'message' => "You searched through the area but didn't find any Pokémon this time. Keep exploring!"
             ]);
             exit();
         }
@@ -134,7 +141,11 @@ if (isset($_POST['ajax_action'])) {
         include 'include/stats.php';
         include 'include/gender.php';
 
-        db_query($conn, "INSERT INTO pokemon (pokedex_id, original_owner, owner_id, nickname, type, experience, level, gender, slot, attack, defense, hp, spattack, spdeffense, speed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '7', ?, ?, ?, ?, ?, ?)", [
+        db_query($conn, "INSERT INTO pokemon (
+            pokedex_id, original_owner, owner_id, nickname, type, 
+            experience, level, gender, slot, attack, defense, 
+            hp, spattack, spdeffense, speed, move_slot_1, move_slot_2, move_slot_3, move_slot_4
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '7', ?, ?, ?, ?, ?, ?, 1, 2, 3, 4)", [
             $pokedex,
             $id,
             $id,
@@ -166,6 +177,20 @@ if (isset($_POST['ajax_action'])) {
         exit();
     }
 }
+
+// -------------------------------------------------------------
+// Non-AJAX Full Page View: Include UI & Layout
+// -------------------------------------------------------------
+require_once 'include/top_header.php';
+
+if (!$map) {
+    echo "<li class='main'><div class='error'>That map does not exist.</div></li>";
+    include 'include/footer.php';
+    exit();
+}
+
+$map_name = $map['name'];
+$ball_info = getUserPokeballs($conn, $id);
 
 // Traditional POST fallback (if JS is disabled)
 $feedback_html = '';
@@ -216,9 +241,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['catch'])) {
     <div style="max-width: 640px; margin: 10px auto; text-align: center;">
         <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(14,20,34,0.6); border: 1px solid var(--border-subtle); padding: 12px 18px; border-radius: var(--radius-md); margin-bottom: 18px;">
             <div><strong>Map:</strong> <?php echo e($map_name); ?> (#<?php echo $mapid; ?>)</div>
-            <div id="balls-display">
-                <i class='fa-solid fa-backpack'></i> <strong>Available Pokéballs:</strong> 
-                <span id="balls-count" style="color: #3b82f6; font-weight: bold;"><?php echo $ball_info['total']; ?></span>
+            <div id="balls-display" style="display: flex; align-items: center; gap: 10px;">
+                <span><i class='fa-solid fa-backpack'></i> <strong>Available Pokéballs:</strong> 
+                <span id="balls-count" style="color: #3b82f6; font-weight: bold;"><?php echo $ball_info['total']; ?></span></span>
+                <a href="itemshop.php" class="button" style="padding: 5px 12px; font-size: 11px; font-weight: 700; background: linear-gradient(135deg, #10b981, #059669); border-radius: 999px; text-decoration: none;">
+                    <i class="fa-solid fa-cart-shopping"></i> Buy Pokéballs
+                </a>
             </div>
         </div>
 
@@ -261,112 +289,126 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['catch'])) {
 </li>
 
 <script>
-document.addEventListener("DOMContentLoaded", function() {
-    const mapBtn = document.getElementById("map-explore-wrapper");
-    const mapImg = document.getElementById("map-image");
-    const spinner = document.getElementById("search-spinner");
-    const encounterCard = document.getElementById("encounter-card");
-    const encounterTitle = document.getElementById("encounter-title");
-    const encounterImg = document.getElementById("encounter-img");
-    const encounterMsg = document.getElementById("encounter-message");
-    const btnCatch = document.getElementById("btn-catch");
-    const eventNotice = document.getElementById("event-notice");
-    const ballsCount = document.getElementById("balls-count");
+(function() {
+    function initMapExploration() {
+        const mapBtn = document.getElementById("map-explore-wrapper");
+        if (!mapBtn || mapBtn.dataset.bound === "true") return;
+        mapBtn.dataset.bound = "true";
 
-    let isSearching = false;
+        const mapImg = document.getElementById("map-image");
+        const spinner = document.getElementById("search-spinner");
+        const encounterCard = document.getElementById("encounter-card");
+        const encounterTitle = document.getElementById("encounter-title");
+        const encounterImg = document.getElementById("encounter-img");
+        const encounterMsg = document.getElementById("encounter-message");
+        const btnCatch = document.getElementById("btn-catch");
+        const eventNotice = document.getElementById("event-notice");
+        const ballsCount = document.getElementById("balls-count");
 
-    mapBtn.addEventListener("click", function() {
-        if (isSearching) return;
-        isSearching = true;
-        spinner.style.display = "flex";
-        mapImg.style.transform = "scale(0.98)";
-        eventNotice.style.display = "none";
+        let isSearching = false;
 
-        const formData = new FormData();
-        formData.append("ajax_action", "search");
+        mapBtn.addEventListener("click", function() {
+            if (isSearching) return;
+            isSearching = true;
+            spinner.style.display = "flex";
+            mapImg.style.transform = "scale(0.98)";
+            if (eventNotice) eventNotice.style.display = "none";
 
-        fetch("maps.php?id=<?php echo $mapid; ?>", {
-            method: "POST",
-            body: formData
-        })
-        .then(res => res.json())
-        .then(data => {
-            isSearching = false;
-            spinner.style.display = "none";
-            mapImg.style.transform = "scale(1)";
+            const formData = new FormData();
+            formData.append("ajax_action", "search");
 
-            if (data.status === "pokemon") {
-                encounterCard.style.display = "block";
-                encounterTitle.innerText = data.title;
-                encounterImg.src = data.image;
-                encounterMsg.innerHTML = data.message;
-                btnCatch.style.display = data.can_catch ? "inline-block" : "none";
-                if (!data.can_catch) {
-                    encounterMsg.innerHTML += "<br><span style='color: #f87171; font-weight: bold;'><i class='fa-solid fa-triangle-exclamation'></i> You have no Pokéballs to catch Pokémon!</span>";
+            fetch("maps.php?id=<?php echo $mapid; ?>", {
+                method: "POST",
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                isSearching = false;
+                spinner.style.display = "none";
+                mapImg.style.transform = "scale(1)";
+
+                if (data.status === "pokemon") {
+                    encounterCard.style.display = "block";
+                    encounterTitle.innerText = data.title;
+                    encounterImg.src = data.image;
+                    encounterMsg.innerHTML = data.message;
+                    btnCatch.style.display = data.can_catch ? "inline-block" : "none";
+                    if (!data.can_catch) {
+                        encounterMsg.innerHTML += "<div style='margin-top: 12px;'><span style='color: #f87171; font-weight: bold; display: block; margin-bottom: 8px;'><i class='fa-solid fa-triangle-exclamation'></i> You have no Pokéballs to catch Pokémon!</span><a href='itemshop.php' class='button' style='background: linear-gradient(135deg, #10b981, #059669); padding: 8px 18px; font-size: 13px; font-weight: 800; text-decoration: none;'><i class='fa-solid fa-store'></i> Buy Pokéballs at Poké Mart</a></div>";
+                    }
+                    if (ballsCount) ballsCount.innerText = data.total_balls;
+                } else if (data.status === "money") {
+                    encounterCard.style.display = "none";
+                    eventNotice.style.display = "block";
+                    eventNotice.style.background = "rgba(16, 185, 129, 0.2)";
+                    eventNotice.style.border = "1px solid #10b981";
+                    eventNotice.style.color = "#34d399";
+                    eventNotice.innerHTML = "<i class='fa-solid fa-money-bill-1'></i> " + data.message;
+                } else if (data.status === "hideout") {
+                    encounterCard.style.display = "none";
+                    eventNotice.style.display = "block";
+                    eventNotice.style.background = "rgba(239, 68, 68, 0.2)";
+                    eventNotice.style.border = "1px solid #ef4444";
+                    eventNotice.style.color = "#f87171";
+                    eventNotice.innerHTML = "<i class='fa-solid fa-bullhorn'></i> " + data.message + " <br><br><a href='" + data.action_url + "' class='button'>" + data.action_text + "</a>";
+                } else {
+                    encounterCard.style.display = "none";
+                    eventNotice.style.display = "block";
+                    eventNotice.style.background = "rgba(255, 255, 255, 0.07)";
+                    eventNotice.style.border = "1px solid rgba(255, 255, 255, 0.15)";
+                    eventNotice.style.color = "#9ca3af";
+                    eventNotice.innerText = data.message;
                 }
-                ballsCount.innerText = data.total_balls;
-            } else if (data.status === "money") {
-                encounterCard.style.display = "none";
-                eventNotice.style.display = "block";
-                eventNotice.style.background = "rgba(16, 185, 129, 0.2)";
-                eventNotice.style.border = "1px solid #10b981";
-                eventNotice.style.color = "#34d399";
-                eventNotice.innerHTML = "<i class='fa-solid fa-money-bill-1'></i> " + data.message;
-            } else if (data.status === "hideout") {
-                encounterCard.style.display = "none";
-                eventNotice.style.display = "block";
-                eventNotice.style.background = "rgba(239, 68, 68, 0.2)";
-                eventNotice.style.border = "1px solid #ef4444";
-                eventNotice.style.color = "#f87171";
-                eventNotice.innerHTML = "<i class='fa-solid fa-bullhorn'></i> " + data.message + " <br><br><a href='" + data.action_url + "' class='button'>" + data.action_text + "</a>";
-            } else {
-                encounterCard.style.display = "none";
-                eventNotice.style.display = "block";
-                eventNotice.style.background = "rgba(255, 255, 255, 0.07)";
-                eventNotice.style.border = "1px solid rgba(255, 255, 255, 0.15)";
-                eventNotice.style.color = "#9ca3af";
-                eventNotice.innerText = data.message;
-            }
-        })
-        .catch(err => {
-            isSearching = false;
-            spinner.style.display = "none";
-            mapImg.style.transform = "scale(1)";
-            console.error(err);
+            })
+            .catch(err => {
+                isSearching = false;
+                spinner.style.display = "none";
+                mapImg.style.transform = "scale(1)";
+                console.error("Map search error:", err);
+            });
         });
-    });
 
-    btnCatch.addEventListener("click", function() {
-        btnCatch.disabled = true;
-        btnCatch.innerText = "Catching...";
+        if (btnCatch) {
+            btnCatch.addEventListener("click", function() {
+                btnCatch.disabled = true;
+                btnCatch.innerText = "Catching...";
 
-        const formData = new FormData();
-        formData.append("ajax_action", "catch");
+                const formData = new FormData();
+                formData.append("ajax_action", "catch");
 
-        fetch("maps.php?id=<?php echo $mapid; ?>", {
-            method: "POST",
-            body: formData
-        })
-        .then(res => res.json())
-        .then(data => {
-            btnCatch.disabled = false;
-            btnCatch.innerHTML = "<i class='fa-solid fa-baseball'></i> Throw Pokéball!";
-            if (data.status === "caught") {
-                btnCatch.style.display = "none";
-                encounterTitle.innerText = data.title;
-                encounterMsg.innerHTML = "<span style='color: #10b981; font-weight: bold;'>" + data.message + "</span>";
-                ballsCount.innerText = data.remaining_balls;
-            } else {
-                alert(data.message);
-            }
-        })
-        .catch(err => {
-            btnCatch.disabled = false;
-            btnCatch.innerHTML = "<i class='fa-solid fa-baseball'></i> Throw Pokéball!";
-            console.error(err);
-        });
-    });
-});
+                fetch("maps.php?id=<?php echo $mapid; ?>", {
+                    method: "POST",
+                    body: formData
+                })
+                .then(res => res.json())
+                .then(data => {
+                    btnCatch.disabled = false;
+                    btnCatch.innerHTML = "<i class='fa-solid fa-baseball'></i> Throw Pokéball!";
+                    if (data.status === "caught") {
+                        btnCatch.style.display = "none";
+                        encounterTitle.innerText = data.title;
+                        encounterMsg.innerHTML = "<span style='color: #10b981; font-weight: bold;'>" + data.message + "</span>";
+                        if (ballsCount) ballsCount.innerText = data.remaining_balls;
+                    } else {
+                        alert(data.message);
+                    }
+                })
+                .catch(err => {
+                    btnCatch.disabled = false;
+                    btnCatch.innerHTML = "<i class='fa-solid fa-baseball'></i> Throw Pokéball!";
+                    console.error("Catch error:", err);
+                });
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener("DOMContentLoaded", initMapExploration);
+    } else {
+        initMapExploration();
+    }
+    document.addEventListener("spa:navigated", initMapExploration);
+})();
 </script>
 
 <?php include 'include/footer.php'; ?>

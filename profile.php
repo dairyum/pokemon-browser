@@ -51,17 +51,14 @@
 									echo ('<table>');
 									echo ('<tr>');
     									echo ('<th colspan=2>');
-									if($get['rank'] == 6) {
-										$colour = "grey";
-									} elseif($get['rank'] == 4) {
-										$colour = "red";
-									} elseif($get['rank'] == 3) {
-										$colour = "blue";
-									} elseif($get['rank'] == 2) {
-										$colour = "purple";
-									} elseif($get['rank'] == 1) {
-										$colour = "black";
-									}
+									$colour = match ((int)$get['rank']) {
+										6 => "#94a3b8",
+										4 => "#f87171",
+										3 => "#60a5fa",
+										2 => "#c084fc",
+										5 => "#fbbf24",
+										default => "#f8fafc",
+									};
 									echo '<b style="color:'.$colour.'">';
 									echo $get["username"];
 									echo "</b>  -  #";
