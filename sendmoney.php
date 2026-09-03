@@ -83,7 +83,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send'])) {
             
             <div style="margin-bottom: 14px;">
                 <label style="display:block; margin-bottom: 6px; font-weight: 600; font-size: 13px;">Recipient (Username):</label>
-                <input type="text" name="user" placeholder="Username" value="<?php echo e($_POST['user'] ?? ''); ?>" style="width: 100%; box-sizing: border-box;" required>
+                <?php 
+                    $prefill_user = $_POST['user'] ?? $_GET['user'] ?? '';
+                    if (empty($prefill_user) && !empty($_GET['id'])) {
+                        $target_user_info = db_fetch_one($conn, "SELECT username FROM users WHERE id = ?", [(int)$_GET['id']]);
+                        $prefill_user = $target_user_info['username'] ?? '';
+                    }
+                ?>
+                <input type="text" name="user" placeholder="Username" value="<?php echo e($prefill_user); ?>" style="width: 100%; box-sizing: border-box;" required>
             </div>
             
             <div style="margin-bottom: 18px;">

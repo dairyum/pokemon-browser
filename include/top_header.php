@@ -203,6 +203,7 @@ foreach ($party_rows as $row) {
 					<?php endif; ?>
 					<li><a href="members.php"><i class='fa-solid fa-house'></i> Home / Dashboard</a></li>
 					<li><a href="profile.php?id=<?php echo $id; ?>"><i class='fa-solid fa-user'></i> My Profile</a></li>
+					<li><a href="list_pm.php"><i class='fa-solid fa-envelope'></i> Messages / Inbox</a></li>
 					<li><a href="box.php"><i class='fa-solid fa-box'></i> Pokémon Box</a></li>
 					<li><a href="evolution.php"><i class='fa-solid fa-wand-magic-sparkles'></i> Evolution</a></li>
 					<li><a href="changemoves.php"><i class='fa-solid fa-rotate'></i> Change Moves</a></li>

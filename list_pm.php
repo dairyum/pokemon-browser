@@ -1,124 +1,162 @@
 <?php 
-	include 'include/top_header.php';
-	$page = "Index";
-	$date= time();
-	$lastactive = mysqli_query($conn,"UPDATE users SET last_active = '$date' WHERE id = $id")or die(mysqli_error($conn));
-	mysqli_query($conn,"UPDATE users SET page = '$page' WHERE id = $id")or die(mysqli_error($conn));
-?>
-					<li class="header"> Pokemon Phantom </li>
-					<li class="main">
-<?php
-//We list his messages in a table
-//Two queries are executes, one for the unread messages and another for read messages
-$req1 = mysqli_query('select m1.id, m1.title, m1.timestamp, count(m2.id) as reps, users.id as userid, users.username from pm as m1, pm as m2,users where ((m1.user1="'.$_SESSION['userid'].'" and m1.user1read="no" and users.id=m1.user2) or (m1.user2="'.$_SESSION['userid'].'" and m1.user2read="no" and users.id=m1.user1)) and m1.id2="1" and m2.id=m1.id group by m1.id order by m1.id desc');
-$req2 = mysqli_query('select m1.id, m1.title, m1.timestamp, count(m2.id) as reps, users.id as userid, users.username from pm as m1, pm as m2,users where ((m1.user1="'.$_SESSION['userid'].'" and m1.user1read="yes" and users.id=m1.user2) or (m1.user2="'.$_SESSION['userid'].'" and m1.user2read="yes" and users.id=m1.user1)) and m1.id2="1" and m2.id=m1.id group by m1.id order by m1.id desc');
-?>
-This is the list of your messages:<br />
-<a href="new_pm.php" class="link_new_pm">New PM</a><br />
-<h3>Unread Messages(<?php echo intval(mysqli_num_rows($req1)); ?>):</h3>
-<table>
-	<tr>
-    	<th>Title</th>
-        <th>Nb. Replies</th>
-        <th>Participant</th>
-        <th>Date of creation</th>
-    </tr>
-<?php
-//We display the list of unread messages
-while($dn1 = mysqli_fetch_array($req1))
-{
-?>
-	<tr>
-    	<td class="left"><a href="read_pm.php?id=<?php echo $dn1['id']; ?>"><?php echo htmlentities($dn1['title'], ENT_QUOTES, 'UTF-8'); ?></a></td>
-    	<td><?php echo $dn1['reps']-1; ?></td>
-    	<td><a href="profile.php?id=<?php echo $dn1['userid']; ?>"><?php echo htmlentities($dn1['username'], ENT_QUOTES, 'UTF-8'); ?></a></td>
-    	<td><?php echo date('Y/m/d H:i:s' ,$dn1['timestamp']); ?></td>
-    </tr>
-<?php
-}
-//If there is no unread message we notice it
-if(intval(mysqli_num_rows($req1))==0)
-{
-?>
-	<tr>
-    	<td colspan="4" class="center">You have no unread message.</td>
-    </tr>
-<?php
-}
-?>
-</table>
+require_once 'include/top_header.php';
 
+$feedback = '';
 
-<?php
-
-
-if (isset($_POST["Deletemessage"])) {
-
-
-$id= mysqli_real_escape_string($conn,$_GET['id']);
-$id2 = strip_tags($id);
-
-
-mysqli_query($conn,"DELETE FROM pm WHERE  user2='".$_SESSION['userid']."'");
-echo "All messages has been removed.";
-
-
+// Delete all messages handler
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_all_pm'])) {
+    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) {
+        $feedback = "Security validation error (CSRF).";
+    } else {
+        db_query($conn, "DELETE FROM pm WHERE user2 = ? OR user1 = ?", [$id, $id]);
+        $feedback = "All private messages in your inbox have been removed.";
+    }
 }
 
-?>
+// Fetch all conversation threads where user is either user1 or user2 and id2 = 1 (thread root)
+$all_threads = db_fetch_all($conn, "SELECT m1.id, m1.title, m1.timestamp, m1.user1, m1.user2, m1.user1read, m1.user2read,
+    u1.username AS u1_name, u1.avatar AS u1_avatar,
+    u2.username AS u2_name, u2.avatar AS u2_avatar,
+    (SELECT COUNT(*) FROM pm m2 WHERE m2.id = m1.id) AS total_replies
+    FROM pm m1 
+    LEFT JOIN users u1 ON m1.user1 = u1.id 
+    LEFT JOIN users u2 ON m1.user2 = u2.id 
+    WHERE (m1.user1 = ? OR m1.user2 = ?) AND m1.id2 = 1 
+    ORDER BY m1.timestamp DESC", [$id, $id]);
 
+$unread_threads = [];
+$read_threads = [];
 
-<p>&nbsp;</p>
-<table width="200" border="0" align="center">
-  <tr>
-    <th>other options </th>
-  </tr>
-  <tr>
-    <td>
-    <center>
-    <form name="input" action="" method="Post">
-<input type="submit" value="Delete all messages" id="Deletemessage" name="Deletemessage">
-</form> </td>
-  </tr>
-</table>
+foreach ($all_threads as $thread) {
+    $is_unread = false;
+    if ((int)$thread['user1'] === $id && strtolower($thread['user1read']) === 'no') {
+        $is_unread = true;
+    } elseif ((int)$thread['user2'] === $id && strtolower($thread['user2read']) === 'no') {
+        $is_unread = true;
+    }
 
-
-
-
-
-<br />
-<h3>Read Messages(<?php echo intval(mysqli_num_rows($req2)); ?>):</h3>
-<table>
-	<tr>
-    	<th>Title</th>
-        <th>Nb. Replies</th>
-        <th>Participant</th>
-        <th>Date or creation</th>
-    </tr>
-<?php
-//We display the list of read messages
-while($dn2 = mysqli_fetch_array($req2))
-{
-?>
-	<tr>
-    	<td class="left"><a href="read_pm.php?id=<?php echo $dn2['id']; ?>"><?php echo htmlentities($dn2['title'], ENT_QUOTES, 'UTF-8'); ?></a></td>
-    	<td><?php echo $dn2['reps']-1; ?></td>
-    	<td><a href="profile.php?id=<?php echo $dn2['userid']; ?>"><?php echo htmlentities($dn2['username'], ENT_QUOTES, 'UTF-8'); ?></a></td>
-    	<td><?php echo date('Y/m/d H:i:s' ,$dn2['timestamp']); ?></td>
-    </tr>
-<?php
-}
-//If there is no read message we notice it
-if(intval(mysqli_num_rows($req2))==0)
-{
-?>
-	<tr>
-    	<td colspan="4" class="center">You have no read message.</td>
-    </tr>
-<?php
+    if ($is_unread) {
+        $unread_threads[] = $thread;
+    } else {
+        $read_threads[] = $thread;
+    }
 }
 ?>
-</table>
 
-					</li>
+<li class="header">
+    <div class="content-header-title">
+        <span class="ch-icon"><i class="fa-solid fa-inbox"></i></span>
+        <span>Private Messages Hub</span>
+    </div>
+    <span class="ch-badge"><?php echo count($unread_threads); ?> Unread</span>
+</li>
+
+<li class="main">
+    <div style="max-width: 800px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
+            <a href="new_pm.php" class="button btn-cta-primary" style="padding: 8px 18px; font-size: 13px;">
+                <i class="fa-solid fa-pen-to-square"></i> Compose New Message
+            </a>
+
+            <?php if (!empty($all_threads)): ?>
+                <form method="POST" action="list_pm.php" onsubmit="return confirm('Are you sure you want to permanently delete all messages?');">
+                    <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token'] ?? ''); ?>">
+                    <button type="submit" name="delete_all_pm" class="button" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171; padding: 6px 14px; font-size: 12px; cursor: pointer;">
+                        <i class="fa-solid fa-trash"></i> Delete All Messages
+                    </button>
+                </form>
+            <?php endif; ?>
+        </div>
+
+        <?php if (!empty($feedback)): ?>
+            <div class="card success-card" style="padding: 12px; margin-bottom: 20px; border-radius: var(--radius-sm);">
+                <?php echo e($feedback); ?>
+
+            </div>
+        <?php endif; ?>
+
+        <!-- Section: Unread Messages -->
+        <div class="card" style="background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border-subtle); padding: 20px; border-radius: var(--radius-md); margin-bottom: 24px;">
+            <h3 style="margin: 0 0 14px; font-size: 16px; color: #fbbf24; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-envelope"></i> Unread Messages (<?php echo count($unread_threads); ?>)
+            </h3>
+
+            <?php if (empty($unread_threads)): ?>
+                <p style="color: var(--text-dim); font-size: 13px; margin: 10px 0;">You have no new unread messages.</p>
+            <?php else: ?>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <?php foreach ($unread_threads as $uthread): 
+                        $is_me_sender = ((int)$uthread['user1'] === $id);
+                        $partner_name = $is_me_sender ? ($uthread['u2_name'] ?? 'Trainer') : ($uthread['u1_name'] ?? 'Trainer');
+                        $partner_avatar = $is_me_sender ? ($uthread['u2_avatar'] ?? '0') : ($uthread['u1_avatar'] ?? '0');
+                        $partner_id = $is_me_sender ? (int)$uthread['user2'] : (int)$uthread['user1'];
+                        $reps_count = max(0, ((int)$uthread['total_replies']) - 1);
+                    ?>
+                        <a href="read_pm.php?id=<?php echo (int)$uthread['id']; ?>" style="text-decoration: none; display: flex; align-items: center; justify-content: space-between; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.3); padding: 12px 16px; border-radius: var(--radius-sm); transition: all 0.2s ease;" class="hover-glow">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <img src="images/avatars/<?php echo e($partner_avatar); ?>.png" style="width: 38px; height: 38px; border-radius: 50%;" alt="Avatar">
+                                <div>
+                                    <div style="font-weight: 700; font-size: 14px; color: #60a5fa;">
+                                        <?php echo e($uthread['title']); ?>
+
+                                    </div>
+                                    <div style="font-size: 12px; color: var(--text-muted);">
+                                        With: <strong style="color: var(--text-main);"><?php echo e($partner_name); ?></strong> &bull; <?php echo $reps_count; ?> <?php echo $reps_count === 1 ? 'reply' : 'replies'; ?>
+
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="text-align: right; font-size: 11px; color: var(--text-dim);">
+                                <span class="slot-badge-lvl" style="display: inline-block; background: #3b82f6; color: #fff; margin-bottom: 4px;">NEW</span>
+                                <div><?php echo date('M d, Y H:i', (int)$uthread['timestamp']); ?></div>
+                            </div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Section: Read Messages -->
+        <div class="card" style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-subtle); padding: 20px; border-radius: var(--radius-md);">
+            <h3 style="margin: 0 0 14px; font-size: 16px; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-envelope-open"></i> Message History (<?php echo count($read_threads); ?>)
+            </h3>
+
+            <?php if (empty($read_threads)): ?>
+                <p style="color: var(--text-dim); font-size: 13px; margin: 10px 0;">No prior message history found.</p>
+            <?php else: ?>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <?php foreach ($read_threads as $rthread): 
+                        $is_me_sender = ((int)$rthread['user1'] === $id);
+                        $partner_name = $is_me_sender ? ($rthread['u2_name'] ?? 'Trainer') : ($rthread['u1_name'] ?? 'Trainer');
+                        $partner_avatar = $is_me_sender ? ($rthread['u2_avatar'] ?? '0') : ($rthread['u1_avatar'] ?? '0');
+                        $partner_id = $is_me_sender ? (int)$rthread['user2'] : (int)$rthread['user1'];
+                        $reps_count = max(0, ((int)$rthread['total_replies']) - 1);
+                    ?>
+                        <a href="read_pm.php?id=<?php echo (int)$rthread['id']; ?>" style="text-decoration: none; display: flex; align-items: center; justify-content: space-between; background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(255,255,255,0.06); padding: 12px 16px; border-radius: var(--radius-sm); transition: all 0.2s ease;">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <img src="images/avatars/<?php echo e($partner_avatar); ?>.png" style="width: 36px; height: 36px; border-radius: 50%;" alt="Avatar">
+                                <div>
+                                    <div style="font-weight: 600; font-size: 14px; color: var(--text-main);">
+                                        <?php echo e($rthread['title']); ?>
+
+                                    </div>
+                                    <div style="font-size: 12px; color: var(--text-muted);">
+                                        With: <strong style="color: var(--text-dim);"><?php echo e($partner_name); ?></strong> &bull; <?php echo $reps_count; ?> <?php echo $reps_count === 1 ? 'reply' : 'replies'; ?>
+
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="text-align: right; font-size: 11px; color: var(--text-dim);">
+                                <?php echo date('M d, Y H:i', (int)$rthread['timestamp']); ?>
+
+                            </div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</li>
+
 <?php include 'include/footer.php'; ?>

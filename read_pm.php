@@ -1,169 +1,215 @@
 <?php 
-	include 'include/top_header.php';
-	$page = "Inbox";
-	$date= time();
-	$lastactive = mysqli_query($conn,"UPDATE users SET last_active = '$date' WHERE id = $id")or die(mysqli_error($conn));
-	mysqli_query($conn,"UPDATE users SET page = '$page' WHERE id = $id")or die(mysqli_error($conn));
+require_once 'include/top_header.php';
+require_once 'include/bbcode.php';
+
+$thread_id = (int)($_GET['id'] ?? 0);
+$thread_root = db_fetch_one($conn, "SELECT * FROM pm WHERE id = ? AND id2 = 1", [$thread_id]);
+
+if (!$thread_root) {
+    echo "<li class='header'>
+            <div class='content-header-title'>
+                <span class='ch-icon'><i class='fa-solid fa-envelope'></i></span>
+                <span>Message Not Found</span>
+            </div>
+          </li>
+          <li class='main'>
+            <div class='error' style='max-width: 500px; margin: 30px auto; text-align: center;'>
+                <i class='fa-solid fa-triangle-exclamation' style='font-size: 32px; color: #ef4444; margin-bottom: 12px;'></i>
+                <p>The requested conversation thread does not exist.</p>
+                <a href='list_pm.php' class='button'><i class='fa-solid fa-arrow-left'></i> Return to Messages</a>
+            </div>
+          </li>";
+    include 'include/footer.php';
+    exit();
+}
+
+$u1 = (int)$thread_root['user1'];
+$u2 = (int)$thread_root['user2'];
+
+if ($id !== $u1 && $id !== $u2) {
+    echo "<li class='header'>
+            <div class='content-header-title'>
+                <span class='ch-icon'><i class='fa-solid fa-shield-halved'></i></span>
+                <span>Access Denied</span>
+            </div>
+          </li>
+          <li class='main'>
+            <div class='error' style='max-width: 500px; margin: 30px auto; text-align: center;'>
+                <i class='fa-solid fa-lock' style='font-size: 32px; color: #ef4444; margin-bottom: 12px;'></i>
+                <p>You do not have permission to view this conversation.</p>
+                <a href='list_pm.php' class='button'><i class='fa-solid fa-arrow-left'></i> Return to Messages</a>
+            </div>
+          </li>";
+    include 'include/footer.php';
+    exit();
+}
+
+// Mark thread as read for current user
+if ($id === $u1 && strtolower($thread_root['user1read']) === 'no') {
+    db_query($conn, "UPDATE pm SET user1read = 'yes' WHERE id = ? AND id2 = 1", [$thread_id]);
+} elseif ($id === $u2 && strtolower($thread_root['user2read']) === 'no') {
+    db_query($conn, "UPDATE pm SET user2read = 'yes' WHERE id = ? AND id2 = 1", [$thread_id]);
+}
+
+$reply_feedback = '';
+$reply_feedback_type = '';
+
+// Handle Delete Conversation
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_conversation'])) {
+    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) {
+        $reply_feedback = "Security validation error (CSRF).";
+        $reply_feedback_type = "error";
+    } else {
+        db_query($conn, "DELETE FROM pm WHERE id = ?", [$thread_id]);
+        echo "<li class='header'>
+                <div class='content-header-title'>
+                    <span class='ch-icon'><i class='fa-solid fa-trash'></i></span>
+                    <span>Conversation Deleted</span>
+                </div>
+              </li>
+              <li class='main'>
+                <div class='card success-card' style='max-width: 500px; margin: 30px auto; text-align: center;'>
+                    <p>The conversation thread has been completely removed.</p>
+                    <a href='list_pm.php' class='button'><i class='fa-solid fa-arrow-left'></i> Return to Inbox</a>
+                </div>
+              </li>";
+        include 'include/footer.php';
+        exit();
+    }
+}
+
+// Handle Reply Submission
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_reply'])) {
+    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) {
+        $reply_feedback = "Security validation error (CSRF). Please reload.";
+        $reply_feedback_type = "error";
+    } else {
+        $reply_text = trim($_POST['message'] ?? '');
+        if ($reply_text === '') {
+            $reply_feedback = "Reply message cannot be empty.";
+            $reply_feedback_type = "error";
+        } else {
+            // Get next id2 for this thread
+            $max_id2_row = db_fetch_one($conn, "SELECT MAX(id2) as max_id2 FROM pm WHERE id = ?", [$thread_id]);
+            $next_id2 = ((int)($max_id2_row['max_id2'] ?? 1)) + 1;
+            $now_time = time();
+
+            // Insert reply
+            db_query($conn, "INSERT INTO pm (id, id2, title, user1, user2, message, timestamp, user1read, user2read) VALUES (?, ?, '', ?, ?, ?, ?, '', '')", [
+                $thread_id,
+                $next_id2,
+                $id,
+                ($id === $u1 ? $u2 : $u1),
+                $reply_text,
+                $now_time
+            ]);
+
+            // Update thread root timestamp and mark unread for recipient
+            if ($id === $u1) {
+                db_query($conn, "UPDATE pm SET timestamp = ?, user1read = 'yes', user2read = 'no' WHERE id = ? AND id2 = 1", [$now_time, $thread_id]);
+            } else {
+                db_query($conn, "UPDATE pm SET timestamp = ?, user2read = 'yes', user1read = 'no' WHERE id = ? AND id2 = 1", [$now_time, $thread_id]);
+            }
+
+            $reply_feedback = "Reply sent successfully!";
+            $reply_feedback_type = "success";
+        }
+    }
+}
+
+// Fetch all messages in this conversation
+$messages = db_fetch_all($conn, "SELECT m.*, u.username, u.avatar, u.rank 
+    FROM pm m 
+    LEFT JOIN users u ON m.user1 = u.id 
+    WHERE m.id = ? 
+    ORDER BY m.id2 ASC", [$thread_id]);
 ?>
-					<li class="header"> Inbox </li>
-					<li class="main">
-					<?php
-if(isset($_GET['id']))
-{
-$id = intval($_GET['id']);
-//We get the title and the narators of the discussion
-$req1 = mysqli_query($conn, 'select title, user1, user2 from pm where id="'.$id.'" and id2="1"');
-$dn1 = mysqli_fetch_array($req1);
-//We check if the discussion exists
-if(mysqli_num_rows($req1)==1)
-{
-//We check if the user have the right to read this discussion
-if($dn1['user1']==$_SESSION['id'] or $dn1['user2']==$_SESSION['id'])
-{
-//The discussion will be placed in read messages
-if($dn1['user1']==$_SESSION['id'])
-{
-	mysqli_query($conn, 'update pm set user1read="yes" where id="'.$id.'" and id2="1"');
-	$user_partic = 2;
-}
-else
-{
-	mysqli_query($conn, 'update pm set user2read="yes" where id="'.$id.'" and id2="1"');
-	$user_partic = 1;
-}
-//We get the list of the messages
-$req2 = mysqli_query($conn, 'select pm.timestamp, pm.message, users.id as id, users.username, users.avatar from pm, users where pm.id="'.$id.'" and users.id=pm.user1 order by pm.id2');
-//We check if the form has been sent
-if(isset($_POST['message']) and $_POST['message']!='')
-{
-	$message = $_POST['message'];
-	//We protect the variables
-	$message = nl2br(mysqli_real_escape_string($conn, htmlentities($message, ENT_QUOTES, 'UTF-8')));
-	//We send the message and we change the status of the discussion to unread for the recipient
-	if(mysqli_query($conn, 'insert into pm (id, id2, title, user1, user2, message, timestamp, user1read, user2read)values("'.$id.'", "'.(intval(mysqli_num_rows($req2))+1).'", "", "'.$_SESSION['id'].'", "", "'.$message.'", "'.time().'", "", "")') and mysqli_query($conn, 'update pm set user'.$user_partic.'read="yes" where id="'.$id.'" and id2="1"'))
-	{
-?>
-<div class="message">Your message has successfully been sent.<br />
-<a href="read_pm.php?id=<?php echo $id; ?>">Go to the discussion</a></div>
-<?php
-	}
-	else
-	{
-?>
-<div class="message">An error occurred while sending the message.<br />
-<a href="read_pm.php?id=<?php echo $id; ?>">Go to the discussion</a></div>
-<?php
-	}
-}
-else
-{
-//We display the messages
-?>
-<div class="content">
-<h1><?php echo $dn1['title']; ?></h1>
-<table class="messages_table">
-	<tr>
-    	<td class="author">User</td>
-        <td>Message</td>
-    </tr>
-<?php
-while($dn2 = mysqli_fetch_array($req2))
-{
-?>
-	<tr>
-    	<td class="author center"><?php
-if($dn2['avatar']!='')
-{
-	echo '<img src="'.htmlentities($dn2['avatar']).'" alt="Image Perso" style="max-width:100px;max-height:100px;" />';
-}
-?><br /><a href="profile.php?id=<?php echo $dn2['id']; ?>"><?php echo $dn2['username']; ?></a></td>
-    	<td class="left"><div class="date">Sent: <?php echo date('m/d/Y H:i:s' ,$dn2['timestamp']); ?></div>
-    	<?php echo $dn2['message']; ?></td>
-    </tr>
-<?php
-}
-//We display the reply form
-?>
 
+<li class="header">
+    <div class="content-header-title">
+        <span class="ch-icon"><i class="fa-solid fa-comments"></i></span>
+        <span>Conversation: <strong><?php echo e($thread_root['title']); ?></strong></span>
+    </div>
+    <span class="ch-badge">Thread #<?php echo $thread_id; ?></span>
+</li>
 
-<?php
+<li class="main">
+    <div style="max-width: 800px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
+            <a href="list_pm.php" class="button" style="background: rgba(255,255,255,0.08); padding: 6px 14px; font-size: 13px;">
+                <i class="fa-solid fa-arrow-left"></i> Back to Inbox
+            </a>
 
+            <form method="POST" action="read_pm.php?id=<?php echo $thread_id; ?>" onsubmit="return confirm('Are you sure you want to delete this entire conversation?');">
+                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token'] ?? ''); ?>">
+                <button type="submit" name="delete_conversation" class="button" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171; padding: 6px 14px; font-size: 12px; cursor: pointer;">
+                    <i class="fa-solid fa-trash"></i> Delete Conversation
+                </button>
+            </form>
+        </div>
 
-if (isset($_POST["Deletemessage"])) {
+        <?php if (!empty($reply_feedback)): ?>
+            <div class="<?php echo $reply_feedback_type === 'success' ? 'card success-card' : 'error'; ?>" style="padding: 12px; margin-bottom: 20px; border-radius: var(--radius-sm);">
+                <?php echo e($reply_feedback); ?>
 
+            </div>
+        <?php endif; ?>
 
-$id= mysqli_real_escape_string($conn,$_GET['id']);
-$id2 = strip_tags($id);
+        <!-- Messages Feed -->
+        <div style="display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px;">
+            <?php foreach ($messages as $msg): 
+                $is_me = ((int)$msg['user1'] === $id);
+                $sender_name = $msg['username'] ?? 'Trainer';
+                $sender_avatar = $msg['avatar'] ?? '0';
+                $sender_rank = (int)($msg['rank'] ?? 1);
+                $msg_time = date('M d, Y H:i:s', (int)$msg['timestamp']);
+            ?>
+                <div class="card" style="background: <?php echo $is_me ? 'rgba(30, 41, 59, 0.75)' : 'rgba(15, 23, 42, 0.75)'; ?>; border: 1px solid <?php echo $is_me ? 'rgba(59, 130, 246, 0.25)' : 'var(--border-subtle)'; ?>; padding: 18px; border-radius: var(--radius-md);">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.06);">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <img src="images/avatars/<?php echo e($sender_avatar); ?>.png" style="width: 36px; height: 36px; border-radius: 50%;" alt="Avatar">
+                            <div>
+                                <div style="font-weight: 700; font-size: 14px; color: <?php echo $is_me ? '#60a5fa' : 'var(--text-main)'; ?>;">
+                                    <a href="profile.php?id=<?php echo (int)$msg['user1']; ?>" style="text-decoration: none; color: inherit;">
+                                        <?php echo e($sender_name); ?>
 
+                                    </a>
+                                    <?php if ($is_me): ?>
+                                        <span style="font-size: 11px; font-weight: 500; color: var(--text-dim); margin-left: 4px;">(You)</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div style="font-size: 11px; color: var(--text-dim);"><?php echo $msg_time; ?></div>
+                            </div>
+                        </div>
+                    </div>
 
-mysqli_query($conn,"DELETE FROM pm WHERE id='".$id2."'");
-echo "This message has been removed.";
+                    <div style="color: var(--text-main); font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;">
+                        <?php echo e($msg['message']); ?>
 
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
 
-}
+        <!-- Quick Reply Box -->
+        <div class="card" style="background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border-subtle); padding: 22px; border-radius: var(--radius-md);">
+            <h4 style="margin: 0 0 12px; font-size: 15px; color: #60a5fa; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-reply"></i> Reply to Conversation
+            </h4>
 
-?>
-</table>
-<p>&nbsp;</p>
-<table width="200" border="0" align="center">
-  <tr>
-    <td scope="col">Reply</td>
-  </tr>
-  <tr>
-    <td>
-    <center>
-    <form action="read_pm.php?id=<?php echo $id; ?>" method="post">
-      <label for="message" class="center">Message</label>
-      <br />
-      <textarea cols="40" rows="5" name="message" id="message"></textarea>
-      <br />
-      <input type="submit" value="Send" />
-    </form></td>
-  </tr>
-</table>
+            <form method="POST" action="read_pm.php?id=<?php echo $thread_id; ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token'] ?? ''); ?>">
 
+                <div style="margin-bottom: 14px;">
+                    <textarea name="message" rows="4" placeholder="Type your reply here..." style="width: 100%; box-sizing: border-box; padding: 10px; resize: vertical;" required></textarea>
+                </div>
 
-<p>&nbsp;</p>
-<table width="200" border="0" align="center">
-  <tr>
-    <td scope="col">Other options </td>
-  </tr>
-  <tr>
-    <td>
-    <center>
-    <form name="input" action="" method="Post">
-<input type="submit" value="Delete message" id="Deletemessage" name="Deletemessage">
-</form> </td>
-  </tr>
-</table>
-</div>
+                <button type="submit" name="send_reply" class="button btn-cta-primary" style="padding: 10px 24px; font-size: 14px; cursor: pointer;">
+                    <i class="fa-solid fa-paper-plane"></i> Send Reply
+                </button>
+            </form>
+        </div>
+    </div>
+</li>
 
-  
-</center>
-<p><br />
-  
-  
-  
-</p>
-<?php
-}
-}
-else
-{
-	echo '<div class="message">You dont have the rights to access this page.</div>';
-}
-}
-else
-{
-	echo '<div class="message">This discussion does not exists.</div>';
-}
-}
-else
-{
-	echo '<div class="message">The discussion ID is not defined.</div>';
-}
-?>
-		<div class="foot"><a href="list_pm.php">Go to my personnal messages</a> </div>
-
-					</li>
 <?php include 'include/footer.php'; ?>

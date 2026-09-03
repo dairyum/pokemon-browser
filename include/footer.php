@@ -93,6 +93,7 @@
 					<span>Community & Settings</span>
 				</div>
 				<ul class="nav-links">
+					<li><a href="list_pm.php"><i class='fa-solid fa-envelope'></i> Private Messages</a></li>
 					<li><a href="rchat.php"><i class='fa-solid fa-comments'></i> Chat Room</a></li>
 					<li><a href="online.php"><i class='fa-solid fa-circle' style='color:#22c55e'></i> Online Trainers</a></li>
 					<li><a href="settings.php"><i class='fa-solid fa-gear'></i> Account Settings</a></li>

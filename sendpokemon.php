@@ -71,7 +71,7 @@ $boxed_pokemon = db_fetch_all($conn, "SELECT p.id, p.nickname, p.level, p.gender
             
             <div style="margin-bottom: 14px;">
                 <label style="display:block; margin-bottom: 6px; font-weight: 600; font-size: 13px;">Recipient Trainer ID:</label>
-                <input type="number" name="target_user_id" placeholder="e.g. 42" style="width: 100%; box-sizing: border-box;" required>
+                <input type="number" name="target_user_id" placeholder="e.g. 42" value="<?php echo e($_GET['target_user_id'] ?? $_GET['id'] ?? ''); ?>" style="width: 100%; box-sizing: border-box;" required>
             </div>
             
             <div style="margin-bottom: 18px;">

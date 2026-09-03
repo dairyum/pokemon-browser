@@ -46,4 +46,20 @@ CREATE INDEX `idx_logins_ip_success` ON `logins` (`ip`, `success`);
 -- news: listado de noticias con datos del autor
 CREATE INDEX `idx_news_poster` ON `news` (`poster_id`, `newsid`);
 
+-- pm: creación de tabla de mensajería privada e índices
+CREATE TABLE IF NOT EXISTS `pm` (
+  `id` int(11) NOT NULL,
+  `id2` int(11) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `user1` int(11) NOT NULL,
+  `user2` int(11) NOT NULL,
+  `message` text NOT NULL,
+  `timestamp` int(11) NOT NULL,
+  `user1read` varchar(3) NOT NULL DEFAULT 'no',
+  `user2read` varchar(3) NOT NULL DEFAULT 'no',
+  PRIMARY KEY (`id`, `id2`),
+  KEY `idx_pm_user1` (`user1`, `user1read`),
+  KEY `idx_pm_user2` (`user2`, `user2read`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
